@@ -32,7 +32,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 /* header */
 header{position:sticky;top:0;z-index:20;background:rgba(14,16,19,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
 .hrow{display:flex;align-items:center;gap:10px;padding-block:12px 8px}
-h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0;flex:1;display:flex;align-items:baseline;gap:8px}
+h1{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:0;flex:1;display:flex;flex-direction:column;gap:2px;line-height:1.1}
 h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .iconbtn{width:40px;height:40px;border-radius:50%;border:0;background:var(--card2);display:grid;place-items:center;position:relative;flex:none}
 .iconbtn svg{width:19px;height:19px}
@@ -179,7 +179,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 <header>
   <div class="wrap">
     <div class="hrow">
-      <h1>Pulse Signals <small>TOP 100 · INTRADAY</small></h1>
+      <h1>Pulse Signals <small>TOP 100 BY VOLUME · INTRADAY</small></h1>
       <button class="iconbtn" id="btnAlerts" aria-label="Turn alerts on or off" title="Alerts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
       </button>
@@ -206,7 +206,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.6 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.7 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -222,7 +222,7 @@ const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const FAPI='https://fapi.binance.com';
 const WSBASE='wss://fstream.binance.com';
-const CG_URL='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=24h';
+const CG_URL='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h';
 const NEWS_URL='https://min-api.cryptocompare.com/data/v2/news/?lang=EN';
 const M5=300000, H1=3600000, D1=86400000;
 
@@ -302,7 +302,8 @@ function ago(t){const s=Math.max(0,(Date.now()-t)/1000);if(s<60)return 'just now
 function clock(t){const d=new Date(t);const today=new Date();const same=d.toDateString()===today.toDateString();return (same?'Today, ':d.toLocaleDateString([], {day:'numeric',month:'short'})+', ')+d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}
 function dur(ms){const m=Math.max(1,Math.round(ms/60000));if(m<60)return m+'m';const h=Math.floor(m/60),r=m%60;return h+'h'+(r?' '+r+'m':'')}
 function openFor(s){return s.done?'~'+dur((s.endT||s.t)+M5-s.t):dur(Date.now()-s.t)+' so far'}
-function tier(r){return r<=10?'Large cap':r<=50?'Mid cap':'Small cap'}
+function tier(r){return !r?'Unranked cap':r<=10?'Large cap':r<=50?'Mid cap':r<=200?'Small cap':'Micro cap'}
+function metaLine(c){return `#${c.rank} by volume · ${tier(c.mcRank)}${c.mcRank?' (mcap #'+c.mcRank+')':''}`}
 const parseK=rows=>rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));
 
 /* ============================== universe & history ============================== */
@@ -311,37 +312,31 @@ function excluded(c){const s=(c.symbol||'').toUpperCase();if(STABLE.has(s))retur
 
 async function loadUniverse(){
   setStatus('Loading Binance Futures markets…');
-  let info;
-  try{info=await getJSON(FAPI+'/fapi/v1/exchangeInfo')}
+  let info,tk;
+  try{[info,tk]=await Promise.all([getJSON(FAPI+'/fapi/v1/exchangeInfo'),getJSON(FAPI+'/fapi/v1/ticker/24hr')])}
   catch(e){fatal('Could not reach Binance Futures','The dashboard reads free public data from fapi.binance.com. It may be blocked by your network, your region or a content blocker. Check that https://fapi.binance.com/fapi/v1/ping opens in this browser. ('+e.message+')');throw e}
   const perps={};
-  for(const s of info.symbols){if(s.contractType!=='PERPETUAL'||s.quoteAsset!=='USDT'||s.status!=='TRADING')continue;const f=(s.filters||[]).find(x=>x.filterType==='PRICE_FILTER');perps[s.symbol]={tick:f?+f.tickSize:0.0001}}
-  setStatus('Loading top 100 coins by market cap (CoinGecko)…');
+  for(const s of info.symbols){
+    if(s.contractType!=='PERPETUAL'||s.quoteAsset!=='USDT'||s.status!=='TRADING')continue;
+    if(s.underlyingType&&s.underlyingType!=='COIN')continue;           // skip index, stock and commodity contracts
+    if(STABLE.has(s.baseAsset)||STABLE.has(s.baseAsset.replace(/^1000000|^1000|^1M/,'')))continue;
+    const f=(s.filters||[]).find(x=>x.filterType==='PRICE_FILTER');perps[s.symbol]={tick:f?+f.tickSize:0.0001,base:s.baseAsset}}
+  const top=tk.filter(x=>perps[x.symbol]).sort((a,b)=>+b.quoteVolume - +a.quoteVolume).slice(0,100);
+  setStatus('Loading market cap and supply data (CoinGecko)…');
   let cg=null;try{cg=await getJSON(CG_URL)}catch(e){}
-  const list=[];let skipped=0,unlisted=[];
-  if(cg&&cg.length){
-    cg.forEach((c,idx)=>{
-      if(excluded(c)){skipped++;return}
-      const b=(c.symbol||'').toUpperCase();
-      const sym=[b+'USDT','1000'+b+'USDT','1000000'+b+'USDT','1M'+b+'USDT'].find(x=>perps[x]);
-      if(!sym){unlisted.push(b);return}
-      if(list.some(x=>x.sym===sym))return;
-      list.push({sym,base:b,name:c.name,rank:c.market_cap_rank||idx+1,mult:/^1000000|^1M/.test(sym)?1e6:/^1000/.test(sym)?1000:1,tick:perps[sym].tick,
-        fund:{mcap:c.market_cap,fdv:c.fully_diluted_valuation,circ:c.circulating_supply,total:c.total_supply,max:c.max_supply,vol:c.total_volume,ath:c.ath_change_percentage}});
-    });
-    META.source='CoinGecko top 100';META.unlisted=unlisted;META.skipped=skipped;
-  }else{
-    const t=await getJSON(FAPI+'/fapi/v1/ticker/24hr');
-    t.filter(x=>perps[x.symbol]).sort((a,b)=>+b.quoteVolume - +a.quoteVolume).slice(0,80).forEach((x,i)=>{
-      const base=x.symbol.replace(/USDT$/,'').replace(/^1000000|^1000|^1M/,'');
-      list.push({sym:x.symbol,base,name:base,rank:i+1,mult:/^1000000|^1M/.test(x.symbol)?1e6:/^1000/.test(x.symbol)?1000:1,tick:perps[x.symbol].tick,fund:null});
-    });
-    META.source='Top 80 by Binance volume (CoinGecko unavailable)';
-  }
-  for(const c of list){S[c.sym]=Object.assign(c,{bars:[],h1:[],oi:[],ls:null,funding:null,mark:null,chg24:null,qv24:null,liq:[],chips:[],stat:{},usedNews:new Set(),miniTf:'1D'})}
+  const bySym={};if(cg)for(const c of cg){const k=(c.symbol||'').toUpperCase();if(!bySym[k])bySym[k]=c}   // CoinGecko is sorted by market cap, so the first match is the big one
+  const list=[];
+  top.forEach((x,i)=>{
+    const base=x.symbol.replace(/USDT$/,'').replace(/^1000000|^1000|^1M/,'');const c=bySym[base];
+    list.push({sym:x.symbol,base,name:c?c.name:base,rank:i+1,mcRank:c?c.market_cap_rank:null,mult:/^1000000|^1M/.test(x.symbol)?1e6:/^1000/.test(x.symbol)?1000:1,tick:perps[x.symbol].tick,
+      chg24:+x.priceChangePercent,qv24:+x.quoteVolume,
+      fund:c?{mcap:c.market_cap,fdv:c.fully_diluted_valuation,circ:c.circulating_supply,total:c.total_supply,max:c.max_supply,vol:c.total_volume,ath:c.ath_change_percentage}:null});
+  });
+  META.source='Top 100 Binance USDT perpetuals by 24h trading volume';META.cg=!!cg;META.noFund=list.filter(c=>!c.fund).map(c=>c.base);
+  for(const c of list){S[c.sym]=Object.assign(c,{bars:[],h1:[],oi:[],ls:null,funding:null,mark:null,liq:[],chips:[],stat:{},usedNews:new Set(),miniTf:'1D'})}
   LIST=list;
 }
-const META={source:'',unlisted:[],skipped:0};
+const META={source:'',cg:false,noFund:[]};
 
 async function loadHistory(){
   let done=0;const n=LIST.length;
@@ -483,7 +478,7 @@ function confScore(c,X,i,dir,trigs,ctx){
   const t=htf(c,c.bars[i].t+M5);if(t===dir){s+=15;parts.push(['b','1h trend agrees'])}else if(t===-dir){s-=15;parts.push(['s','Against the 1h trend'])}else parts.push(['n','1h trend is flat']);
   const vr=c.bars[i].v/X.vavg[i];if(vr>=5){s+=5;parts.push(['b',`Very high volume (${vr.toFixed(1)}x)`])}
   if(c.funding!=null&&ctx.live){const f=c.funding*100;if(dir===1&&f<0||dir===-1&&f>0.03){s+=5;parts.push(['b','Funding favours this side'])}else if(dir===1&&f>0.06||dir===-1&&f<-0.03){s-=8;parts.push(['s','Funding already crowded this way'])}}
-  if(c.rank<=20){s+=5;parts.push(['b','Deep liquidity (top 20)'])}else if(c.rank>50){s-=5;parts.push(['s','Thinner liquidity (rank 51 to 100)'])}
+  if(c.rank<=20){s+=5;parts.push(['b','Deep liquidity (top 20 by volume)'])}else if(c.rank>50){s-=5;parts.push(['s','Thinner liquidity (volume rank 51 to 100)'])}
   if(ctx.obi!=null){if(dir===1&&ctx.obi>=1.3||dir===-1&&ctx.obi<=0.77){s+=10;parts.push(['b',`Order book supports it (bids/asks ${ctx.obi.toFixed(2)})`])}else if(dir===1&&ctx.obi<=0.77||dir===-1&&ctx.obi>=1.3){s-=10;parts.push(['s',`Order book leans against it (bids/asks ${ctx.obi.toFixed(2)})`])}}
   return {score:clamp(Math.round(s),5,95),parts};
 }
@@ -632,7 +627,7 @@ function cardHtml(c){
   return `<article class="card" data-sym="${esc(c.sym)}" tabindex="0">
     <div class="ctop"><div class="cname"><h3>${esc(c.name)}</h3>
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
-      <div class="cmeta">${tier(c.rank)} · #${c.rank} · ${esc(c.sym)}${c.mult>1?` (price per ${c.mult.toLocaleString()})`:''}</div></div>
+      <div class="cmeta">${metaLine(c)} · ${esc(c.sym)}${c.mult>1?` (price per ${c.mult.toLocaleString()})`:''}</div></div>
       <button class="iconbtn watch" data-watch="${esc(c.sym)}" aria-pressed="${WATCH.has(c.sym)}" aria-label="Add to watchlist">${ICON_BM}</button></div>
     <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
     <div class="tfrow">${['4H','1D','7D'].map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
@@ -725,7 +720,7 @@ function renderLog(){
 function renderAbout(){
   lastKeys='';
   $('#view').innerHTML=`<div class="prose banner">
-  <h4>What gets scanned</h4><p>${esc(META.source)}. Stablecoins and wrapped or staked tokens are left out. Coins without a Binance USDT perpetual are skipped${META.unlisted.length?` (${esc(META.unlisted.slice(0,25).join(', '))}${META.unlisted.length>25?'…':''})`:''}. Every coin is checked each time a 5-minute candle closes, using Binance's live feed.</p>
+  <h4>What gets scanned</h4><p>${esc(META.source)}, set when the page opens. Index, stock and commodity contracts and stablecoins are left out. Names, market cap and supply come from CoinGecko where the ticker matches${META.noFund.length?` (no match for ${esc(META.noFund.slice(0,25).join(', '))}${META.noFund.length>25?'…':''})`:''}. Every coin is checked each time a 5-minute candle closes, using Binance's live feed.</p>
   <h4>Trade triggers</h4>
   <p><b>Volume breakout (Technicals).</b> 5m close beyond the 20-candle high or low on at least ${CFG.volMult}x average volume.</p>
   <p><b>Squeeze release (Technicals).</b> Bollinger width in its lowest 10% of 100 candles, then a close outside the band.</p>
@@ -734,7 +729,7 @@ function renderAbout(){
   <p><b>Crowded extreme (Derivatives).</b> 5m RSI above ${CFG.rsiHi} with funding at least +0.03% and a red candle (short), or RSI below ${CFG.rsiLo} with funding at or below 0 and a green candle (long).</p>
   <p><b>Liquidation flush (Derivatives).</b> A burst of one-sided liquidations, a move of 1.5 ATR, then a reversal candle. Binance only streams a sample of liquidations, so totals are understated.</p>
   <p><b>Breaking news move (News).</b> A bullish or bearish headline from the last hour, followed by a price move of at least 1 ATR the same way on rising volume.</p>
-  <h4>Trade plan</h4><p>The entry zone runs from 0.3x the stop distance on the pullback side of the trigger close to 0.2x on the chase side.  The stop is the larger of 1.5 ATR(14, 5m) or just beyond the last three candles, capped at 3 ATR. TP1 is 1.5x the stop distance and TP2 is 3x. Leverage is the most that keeps a stop-out under ${CFG.marginLoss}% of margin, capped at ${CFG.maxLev}x (or ${CFG.maxLevSmall}x for coins ranked 51 to 100). Position size risks ${CFG.riskPct}% of your account. Trades close after 24 hours at the latest.</p>
+  <h4>Trade plan</h4><p>The entry zone runs from 0.3x the stop distance on the pullback side of the trigger close to 0.2x on the chase side.  The stop is the larger of 1.5 ATR(14, 5m) or just beyond the last three candles, capped at 3 ATR. TP1 is 1.5x the stop distance and TP2 is 3x. Leverage is the most that keeps a stop-out under ${CFG.marginLoss}% of margin, capped at ${CFG.maxLev}x (or ${CFG.maxLevSmall}x for coins ranked 51 to 100 by volume). Position size risks ${CFG.riskPct}% of your account. Trades close after 24 hours at the latest.</p>
   <h4>Confidence</h4><p>Starts at 45. Extra triggers on the same candle add 12 each. The 1h trend adds or subtracts 15, the order book within 1% of price adds or subtracts 10, very high volume and favourable funding add 5, and liquidity rank adjusts by 5.</p>
   <h4>Context chips</h4><p>Cards also show bullish, bearish and neutral context in four groups: Technicals, Derivatives and flows (funding, open interest, liquidations, long/short ratio), Fundamentals (circulating supply, FDV, turnover, distance from all-time high) and News (CryptoCompare headlines tagged by keywords). Chips inform the picture but do not open trades by themselves.</p>
   <h4>Sources</h4><p>Prices, funding, open interest and liquidations from Binance USDT-M Futures public data. Market cap and supply from CoinGecko. Headlines from CryptoCompare. No account or API key is needed.</p>
@@ -765,7 +760,7 @@ function openSheet(sym,sigId){
   else plan=`<div class="sec"><div class="banner">No trade signal on this coin right now. Context signals are below.</div></div>`;
   $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>${esc(c.name)} <span class="mut" style="font-size:14px">${esc(c.sym)}</span></h3>
      <div class="cprice"><span class="p num" id="shPrice">${P(c,c.last)}</span><span class="ch num ${c.chg24>=0?'up':'down'}">${pct(c.chg24)}</span><span class="lbl">24h</span></div>
-     <div class="cmeta">${tier(c.rank)} · #${c.rank} · Funding ${c.funding!=null?pct(c.funding*100,4):'–'} · Vol ${usd(c.qv24)}</div></div>
+     <div class="cmeta">${metaLine(c)} · Funding ${c.funding!=null?pct(c.funding*100,4):'–'} · Vol ${usd(c.qv24)}</div></div>
      <button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
    <div class="sbody">
      <div><div class="tfrow" style="margin-bottom:8px">${Object.keys(TFMS).map(t=>`<button class="pill" data-tf="${t}" aria-pressed="${t===sheetTf}">${t} <span class="ck">✓</span></button>`).join('')}</div><div id="chart"></div></div>
@@ -824,7 +819,7 @@ function openSettings(){
     <div class="field"><label for="fConf">Minimum confidence</label><input type="number" id="fConf" min="0" max="95" step="5" value="${CFG.minConfView}"></div></div></div>
     <div class="sec"><h4>Position sizing</h4><div class="row2"><div class="field"><label for="fAcc">Account size (USDT)</label><input type="number" id="fAcc" min="10" step="10" value="${CFG.account}"></div>
     <div class="field"><label for="fRisk">Risk per trade (%)</label><input type="number" id="fRisk" min="0.1" max="5" step="0.1" value="${CFG.riskPct}"></div>
-    <div class="field"><label for="fLev">Max leverage, top 50</label><input type="number" id="fLev" min="1" max="50" value="${CFG.maxLev}"></div>
+    <div class="field"><label for="fLev">Max leverage, top 50 by volume</label><input type="number" id="fLev" min="1" max="50" value="${CFG.maxLev}"></div>
     <div class="field"><label for="fLevS">Max leverage, rank 51 to 100</label><input type="number" id="fLevS" min="1" max="50" value="${CFG.maxLevSmall}"></div>
     <div class="field"><label for="fML">Max margin loss at stop (%)</label><input type="number" id="fML" min="5" max="60" value="${CFG.marginLoss}"><small>Leverage is lowered until a stop-out costs at most this share of margin.</small></div></div></div>
     <div class="sec"><h4>Triggers</h4><div class="form">${T}</div>
