@@ -38,6 +38,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .iconbtn svg{width:19px;height:19px}
 .iconbtn .badge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--fg);color:var(--bg);font-size:11px;font-weight:800;display:grid;place-items:center}
 .status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding-bottom:8px;flex-wrap:wrap}
+#statusText{flex:1;min-width:0}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
 .dot.live{background:var(--bull);box-shadow:0 0 0 3px rgba(47,196,141,.18)}
 .dot.err{background:var(--bear)}
@@ -190,6 +191,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
       <button class="pill" data-view="all" aria-pressed="false">All coins</button>
       <button class="pill" data-view="watch" aria-pressed="false">Watchlist</button>
       <button class="pill" data-view="log" aria-pressed="false">Trade log</button>
+      <button class="pill" data-view="backtest" aria-pressed="false">Backtest</button>
       <button class="pill" data-view="about" aria-pressed="false">How it works</button>
     </div>
   </div>
@@ -201,7 +203,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.8 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.9 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -391,7 +393,8 @@ const PARAMS=[
 const PW={};PARAMS.forEach(p=>PW[p.id]=p);
 let FNG=null;
 async function loadFng(){try{const r=await getJSON('https://api.alternative.me/fng/?limit=1',1);const d=r&&r.data&&r.data[0];if(d)FNG={v:+d.value,label:d.value_classification}}catch(e){}}
-function closedBefore(arr,ms,t){let j=arr.length-1;while(j>=0&&arr[j].t+ms>t)j--;return j}
+function closedBefore(arr,ms,t){let lo=0,hi=arr.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(arr[m].t+ms<=t){r=m;lo=m+1}else hi=m-1}return r}
+function idxT(B,t){if(!B._ix||B._ixn!==B.bars.length){B._ix=new Map(B.bars.map((x,j)=>[x.t,j]));B._ixn=B.bars.length}const v=B._ix.get(t);return v==null?-1:v}
 function sma(a,n,j){if(j+1<n)return NaN;let s=0;for(let k=j-n+1;k<=j;k++)s+=a[k];return s/n}
 
 // Context parameters for coin c at 5m bar i. live=true adds positioning, fundamentals and market data (known only for "now").
@@ -431,8 +434,8 @@ function context(c,X,i,live){
       else if(p<e[n]&&e[n]<e[n-3])add('tr4h',-1,'4h downtrend',`Price is below a falling 20-period average on the 4h chart (${P(c,e[n])}).`)}
   }
   // vs BTC over 24h
-  const B=S['BTCUSDT'];
-  if(B&&c.sym!=='BTCUSDT'&&i>=288){const bi=B.bars.findIndex(x=>x.t===k.t);
+  const B=BTREF||S['BTCUSDT'];
+  if(B&&c.sym!=='BTCUSDT'&&i>=288){const bi=idxT(B,k.t);
     if(bi>=288){const mine=(p/b[i-288].c-1)*100,btc=(B.bars[bi].c/B.bars[bi-288].c-1)*100,dlt=mine-btc;
       if(dlt>=3)add('rsbtc',1,`Beating BTC by ${dlt.toFixed(1)}%`,`24h: ${c.base} ${pct(mine,1)} vs BTC ${pct(btc,1)}.`);else if(dlt<=-3)add('rsbtc',-1,`Trailing BTC by ${(-dlt).toFixed(1)}%`,`24h: ${c.base} ${pct(mine,1)} vs BTC ${pct(btc,1)}.`)}}
   // taker flow, last hour of closed candles
@@ -521,12 +524,13 @@ function confScore(c,X,i,dir,trigs,ctx){
 }
 function grade(x){return x>=75?'High':x>=60?'Medium':'Low'}
 let sigSeq=0;
-function makeSignal(c,X,i,trigs,replay,extra){
+function makeSignal(c,X,i,trigs,replay,extra,list){
+  const LST=list||SIGNALS;
   if(!trigs.length)return null;
   const net=trigs.reduce((a,t)=>a+t.dir,0);const dir=net>=0?(net>0?1:trigs[0].dir):-1;trigs=trigs.filter(t=>t.dir===dir);
   const k=c.bars[i],t=k.t+M5;
   // cooldown: same coin & direction within 60 min, or an open trade the same way
-  if(SIGNALS.some(s=>s.sym===c.sym&&s.dir===dir&&(!s.done||Math.abs(t-s.t)<H1)))return null;
+  if(LST.some(s=>s.sym===c.sym&&s.dir===dir&&(!s.done||Math.abs(t-s.t)<H1)))return null;
   const atr=X.atr[i],entry=k.c;let lo=Infinity,hi=-Infinity;for(let j=i-2;j<=i;j++){lo=Math.min(lo,c.bars[j].l);hi=Math.max(hi,c.bars[j].h)}
   const struct=dir===1?entry-lo+0.1*atr:hi-entry+0.1*atr;
   const slDist=clamp(Math.max(1.5*atr,struct),atr,3*atr);
@@ -535,8 +539,8 @@ function makeSignal(c,X,i,trigs,replay,extra){
   const ctx=Object.assign({live:!replay,rsi:X.rsi[i],vr:k.v/X.vavg[i],funding:replay?null:c.funding,chips:context(c,X,i,!replay)},extra||{});
   const cs=confScore(c,X,i,dir,trigs,ctx);
   const sig={id:(replay?'r':'l')+(++sigSeq)+'-'+t,sym:c.sym,dir,t,entry,sl,curSL:sl,tp1,tp2,slDist,slPct,lev,conf:cs.score,parts:cs.parts,agree:cs.agree,against:cs.against,trigs,ctx,replay,status:'open',R:null,done:false,t1:false,endT:null};
-  SIGNALS.push(sig);
-  if(!replay){onLiveSignal(c,sig)}
+  LST.push(sig);
+  if(!replay&&!list){onLiveSignal(c,sig)}
   return sig;
 }
 function resolve(s,bar){
@@ -621,6 +625,78 @@ function onKline(d){
 }
 async function refreshH1(c){try{c.h1=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1h&limit=180`,1))}catch(e){}}
 async function backfill(){await pool(LIST,6,async c=>{try{const k=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=5m&limit=12`,1));for(const x of k){const b=c.bars;const j=b.findIndex(y=>y.t===x.t);if(j>=0)b[j]=x;else if(x.t>b[b.length-1].t)b.push(x)}c._X=series(c.bars)}catch(e){}})}
+
+/* ============================== backtest ============================== */
+let BT=LS.get('ps.bt',null),btRun=null,BTREF=null;
+const BTCFG=Object.assign({coins:50,days:30,conf:0},LS.get('ps.btcfg',{}));
+let lastReq=0;
+async function slowJSON(url){const now=Date.now(),w=Math.max(0,lastReq+250-now);lastReq=now+w;if(w)await sleep(w);return getJSON(url,3)}
+async function fetchRange(sym,iv,ms,start,end){let out=[],from=start;
+  while(from<end){if(btRun&&btRun.cancel)throw new Error('cancelled');
+    const r=await slowJSON(`${FAPI}/fapi/v1/klines?symbol=${sym}&interval=${iv}&startTime=${from}&endTime=${end}&limit=1000`);
+    if(!r||!r.length)break;const k=parseK(r);out=out.concat(k);from=k[k.length-1].t+ms;if(r.length<1000)break}
+  return out}
+async function runBacktest(){
+  if(btRun)return;
+  const days=BTCFG.days,coins=LIST.slice(0,BTCFG.coins);
+  const end=Math.floor(Date.now()/M5)*M5,start=end-days*D1,warm=start-2*D1;
+  btRun={cancel:false,done:0,total:coins.length,phase:'Starting',t0:Date.now()};render();
+  const trades=[];
+  const mk=async src=>{const o={sym:src.sym,base:src.base,name:src.name,rank:src.rank,tick:src.tick,mult:src.mult,d1:src.d1||[],fund:null,oi:[],liq:[],ls:null,top:null,funding:null};
+    o.bars=await fetchRange(src.sym,'5m',M5,warm,end);o.h1=await fetchRange(src.sym,'1h',H1,warm-10*D1,end);return o};
+  try{
+    if(S['BTCUSDT']){btRun.phase='Downloading Bitcoin history';render();BTREF=await mk(S['BTCUSDT'])}
+    for(const src of coins){
+      if(btRun.cancel)throw new Error('cancelled');
+      btRun.phase=`Testing ${src.base}`;render();
+      const o=src.sym==='BTCUSDT'&&BTREF?BTREF:await mk(src);
+      const b=o.bars;
+      if(b.length>400){const X=series(b),list=[];
+        for(let i=110;i<b.length-1;i++){if(b[i].t<start)continue;const tr=evalBar(o,X,i,false);if(!tr.length)continue;
+          const s=makeSignal(o,X,i,tr,true,null,list);if(!s)continue;for(let j=i+1;j<b.length;j++){resolve(s,b[j]);if(s.done)break}}
+        for(const s of list)trades.push({sym:s.sym,base:o.base,dir:s.dir,t:s.t,conf:s.conf,trig:s.trigs.map(x=>x.key),status:s.status,R:s.R,endT:s.endT,done:s.done,entry:s.entry,lev:s.lev,ag:s.agree,an:s.against})}
+      btRun.done++;render();await sleep(0);
+    }
+    BT={at:Date.now(),days,coins:coins.length,start,end,trades};
+    try{localStorage.setItem('ps.bt',JSON.stringify(BT))}catch(e){}
+    toast(`Backtest finished: ${trades.filter(x=>x.done).length} closed trades`);
+  }catch(e){if(e.message!=='cancelled')toast('Backtest stopped: '+e.message+'. Try fewer coins or fewer days.')}
+  BTREF=null;btRun=null;render();
+}
+function groupTable(title,rows){return `<div class="sec" style="margin-bottom:14px"><h4>${title}</h4><div class="tablewrap"><table class="hist"><thead><tr><th></th><th>Closed</th><th>Win rate</th><th>Avg result</th><th>Total</th></tr></thead><tbody>${rows.map(([l,arr])=>{const q=perf(arr);return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div></div>`}
+function renderBacktest(){
+  lastKeys='';
+  const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}"${btRun?' disabled':''}>${l} <span class="ck">✓</span></button>`).join('');
+  let h=`<div class="banner">Replays the same triggers, entry zones, stops, targets and confidence over past price data from Binance, then checks how each trade would have ended. It downloads the history into this browser, which takes about 2 to 5 minutes for 50 to 100 coins. Keep the page open while it runs.<br><span class="mut">Only the technical parameters and the Bitcoin trend can be scored historically. Open interest, funding, long/short ratios, order book and Fear &amp; Greed have no free history, so the open interest, crowded extreme and liquidation triggers are not tested and confidence runs lower than live. Fees and slippage are not included. The coin list is today's top by volume.</span></div>
+  <div class="sec"><h4>Coins</h4><div class="subbar">${pills('btcoins',[[20,'Top 20'],[50,'Top 50'],[100,'Top 100']],BTCFG.coins)}</div>
+  <h4>Period</h4><div class="subbar">${pills('btdays',[[7,'7 days'],[14,'14 days'],[30,'30 days']],BTCFG.days)}</div>
+  <div style="display:flex;gap:10px;margin:4px 0 16px">${btRun?`<button class="btn ghost" id="btCancel">Stop</button>`:`<button class="btn" id="btRun">${BT?'Run again':'Run backtest'}</button>`}</div></div>`;
+  if(btRun){const p=btRun.total?btRun.done/btRun.total:0,el=(Date.now()-btRun.t0)/1000,eta=btRun.done?el/btRun.done*(btRun.total-btRun.done):null;
+    h+=`<div class="banner"><b>${esc(btRun.phase)}…</b><span class="mut">${btRun.done} of ${btRun.total} coins${eta!=null?` · about ${Math.ceil(eta/60)} min left`:''}</span><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div></div>`}
+  if(BT&&!btRun){
+    const all=BT.trades.filter(x=>x.done),xs=all.filter(x=>x.conf>=BTCFG.conf),P1=perf(xs);
+    h+=`<div class="sec"><h4>Results · ${BT.coins} coins · ${BT.days} days · run ${esc(new Date(BT.at).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</h4>
+    <div class="subbar">${pills('btconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],BTCFG.conf)}</div></div>
+    <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+      <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">${(P1.n/BT.days).toFixed(1)} per day</small></div>
+      <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">result above 0R</small></div>
+      <div class="stat"><span>Avg result</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
+      <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.tp2} hit TP2 · ${P1.sl} stopped</small></div>
+      <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
+    </div>`;
+    const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
+    h+=groupTable('By confidence',bands.map(([a,b,l])=>[l,all.filter(x=>x.conf>=a&&x.conf<b)]));
+    h+=groupTable('By grade',[['High (75+)',all.filter(x=>x.conf>=75)],['Medium (60 – 74)',all.filter(x=>x.conf>=60&&x.conf<75)],['Low (below 60)',all.filter(x=>x.conf<60)]]);
+    h+=groupTable('By trigger',Object.keys(TRIG).filter(k=>all.some(x=>x.trig.includes(k))).map(k=>[TRIG[k].name,xs.filter(x=>x.trig.includes(k))]));
+    h+=groupTable('By side',[['Long',xs.filter(x=>x.dir>0)],['Short',xs.filter(x=>x.dir<0)]]);
+    const coinsBy={};for(const x of xs)(coinsBy[x.base]=coinsBy[x.base]||[]).push(x);
+    const cr=Object.entries(coinsBy).filter(([,a])=>a.length>=3).map(([k,a])=>[k,a,perf(a).tot]).sort((a,b)=>b[2]-a[2]);
+    if(cr.length>=6)h+=groupTable('Best and worst coins (3+ trades)',cr.slice(0,5).concat(cr.slice(-5)).map(([k,a])=>[esc(k),a]));
+    const list=xs.slice().sort((a,b)=>b.t-a.t).slice(0,200);
+    h+=`<div class="sec"><h4>Trades${xs.length>200?' (latest 200)':''}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Trigger</th><th>Conf</th></tr></thead><tbody>${list.map(s=>`<tr><td>${esc(new Date(s.t).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(s.base)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fR(s.R)}</td><td class="num">~${dur((s.endT||s.t)+M5-s.t)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trig.map(t=>TRIG[t].name).join(' + '))}</td><td class="num">${s.conf}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }else if(!btRun)h+=`<div class="empty">No backtest yet. Pick coins and a period, then tap Run backtest.</div>`;
+  $('#view').innerHTML=h;
+}
 
 /* ============================== UI ============================== */
 function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(p!=null){bn.hidden=false;bn.className='banner';bn.innerHTML=`<b>Getting live data ready</b><span class="mut">${esc(t)}</span><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div>`}}
@@ -708,9 +784,9 @@ function filtered(){
 }
 let lastKeys='';
 function render(){
-  const side=view==='log'||view==='about';$('#stats').hidden=side;$('.search').hidden=side;
+  const side=view==='log'||view==='about'||view==='backtest';$('#stats').hidden=side;$('.search').hidden=side;
   renderStats();renderSubbar();
-  if(view==='log')return renderLog();if(view==='about')return renderAbout();
+  if(view==='log')return renderLog();if(view==='backtest')return renderBacktest();if(view==='about')return renderAbout();
   const xs=filtered();const v=$('#view');
   if(!booted){v.innerHTML='';return}
   if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?(CFG.zoneOnly?'No open trade is inside its entry zone right now. Switch to All open trades to see the rest.':'No trades are open right now.')+' New signals appear here the moment a 5-minute candle closes with a trigger. Closed trades are in the Trade log. Check <b>Most signals</b> or <b>All coins</b> meanwhile.':view==='watch'?'Tap the bookmark on any coin to add it to your watchlist.':'No coins match.'}</div>`;lastKeys='';return}
@@ -883,6 +959,11 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-open],[data-sig2],.card,a');if(!t)return;
   if(t.tagName==='A')return;
   if(t.dataset.view){view=t.dataset.view;LS.set('ps.view',view);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b===t));lastKeys='';render();return}
+  if(t.dataset.btcoins){BTCFG.coins=+t.dataset.btcoins;LS.set('ps.btcfg',BTCFG);render();return}
+  if(t.dataset.btdays){BTCFG.days=+t.dataset.btdays;LS.set('ps.btcfg',BTCFG);render();return}
+  if(t.dataset.btconf!=null){BTCFG.conf=+t.dataset.btconf;LS.set('ps.btcfg',BTCFG);render();return}
+  if(t.id==='btRun'){runBacktest();return}
+  if(t.id==='btCancel'){if(btRun)btRun.cancel=true;return}
   if(t.dataset.logconf!=null){CFG.logConf=+t.dataset.logconf;saveCfg();render();return}
   if(t.dataset.logsrc){CFG.logSrc=t.dataset.logsrc;saveCfg();render();return}
   if(t.dataset.zone){CFG.zoneOnly=t.dataset.zone==='1';saveCfg();lastKeys='';render();return}
