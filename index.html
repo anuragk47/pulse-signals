@@ -252,7 +252,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.11 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.12 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -287,7 +287,7 @@ async function getJSON(url,tries=2){
 async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length){const k=i++;try{await fn(items[k],k)}catch(e){}}};await Promise.all(Array.from({length:Math.min(n,items.length)},run))}
 
 /* ============================== config ============================== */
-const DEF={account:1000,riskPct:1,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:3,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
+const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:3,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
   trig:{breakout:true,squeeze:true,vwap:true,oi:true,fundrsi:true,liq:true},dir:'both',minConfView:0};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
 const saveCfg=()=>LS.set('ps.cfg',CFG);
@@ -583,28 +583,23 @@ function makeSignal(c,X,i,trigs,replay,extra,list){
   const atr=X.atr[i],entry=k.c;let lo=Infinity,hi=-Infinity;for(let j=i-2;j<=i;j++){lo=Math.min(lo,c.bars[j].l);hi=Math.max(hi,c.bars[j].h)}
   const struct=dir===1?entry-lo+0.1*atr:hi-entry+0.1*atr;
   const slDist=clamp(Math.max(1.5*atr,struct),atr,3*atr);
-  const sl=entry-dir*slDist,tp1=entry+dir*1.5*slDist,tp2=entry+dir*3*slDist,slPct=slDist/entry;
+  const tpR=CFG.tpR||2,sl=entry-dir*slDist,tp=entry+dir*tpR*slDist,tp1=tp,tp2=tp,slPct=slDist/entry;
   const cap=c.rank>50?CFG.maxLevSmall:CFG.maxLev;const lev=clamp(Math.floor((CFG.marginLoss/100)/slPct),1,cap);
   const ctx=Object.assign({live:!replay,rsi:X.rsi[i],vr:k.v/X.vavg[i],funding:replay?null:c.funding,chips:context(c,X,i,!replay)},extra||{});
   const cs=confScore(c,X,i,dir,trigs,ctx);
-  const sig={id:(replay?'r':'l')+(++sigSeq)+'-'+t,sym:c.sym,dir,t,entry,sl,curSL:sl,tp1,tp2,slDist,slPct,lev,conf:cs.score,parts:cs.parts,agree:cs.agree,against:cs.against,trigs,ctx,replay,status:'open',R:null,done:false,t1:false,endT:null};
+  const sig={id:(replay?'r':'l')+(++sigSeq)+'-'+t,sym:c.sym,dir,t,entry,sl,curSL:sl,tp,tpR,tp1,tp2,slDist,slPct,lev,conf:cs.score,parts:cs.parts,agree:cs.agree,against:cs.against,trigs,ctx,replay,status:'open',R:null,done:false,t1:false,endT:null};
   LST.push(sig);
   if(!replay&&!list){onLiveSignal(c,sig)}
   return sig;
 }
 function resolve(s,bar){
   if(s.done)return;
-  if(bar.t>=s.t+D1){const mtm=s.dir*(bar.o-s.entry)/s.slDist;s.R=s.t1?0.75+0.5*mtm:mtm;s.status='exp';s.done=true;s.endT=bar.t;s.exitPx=bar.o;return}
-  const L=s.dir===1,hitSL=L?bar.l<=s.curSL:bar.h>=s.curSL,hit1=L?bar.h>=s.tp1:bar.l<=s.tp1,hit2=L?bar.h>=s.tp2:bar.l<=s.tp2;
-  if(!s.t1){
-    if(hitSL){s.R=-1;s.status='sl';s.done=true;s.endT=bar.t;s.exitPx=s.sl}
-    else if(hit1){s.t1=true;s.curSL=s.entry;s.status='tp1';if(hit2){s.R=2.25;s.status='tp2';s.done=true;s.endT=bar.t;s.exitPx=s.tp2}}
-  }else{
-    if(hitSL){s.R=0.75;s.status='be';s.done=true;s.endT=bar.t;s.exitPx=s.entry}
-    else if(hit2){s.R=2.25;s.status='tp2';s.done=true;s.endT=bar.t;s.exitPx=s.tp2}
-  }
+  if(bar.t>=s.t+D1){s.R=s.dir*(bar.o-s.entry)/s.slDist;s.status='exp';s.done=true;s.endT=bar.t;s.exitPx=bar.o;return}
+  const L=s.dir===1,hitSL=L?bar.l<=s.sl:bar.h>=s.sl,hitTP=L?bar.h>=s.tp:bar.l<=s.tp;
+  if(hitSL){s.R=-1;s.status='sl';s.done=true;s.endT=bar.t;s.exitPx=s.sl}
+  else if(hitTP){s.R=s.tpR;s.status='tp';s.done=true;s.endT=bar.t;s.exitPx=s.tp}
 }
-const STATUS={open:['Open','open'],tp1:['Target 1 hit','win'],tp2:['Target 2 hit','win'],sl:['Stopped out','loss'],be:['Target 1, then breakeven','win'],exp:['Closed after 24h','']};
+const STATUS={open:['Open','open'],tp:['Target hit','win'],tp1:['Target 1 hit','win'],tp2:['Target 2 hit','win'],sl:['Stopped out','loss'],be:['Target 1, then breakeven','win'],exp:['Closed after 24h','']};
 
 function replayCoin(c){
   const b=c.bars;if(b.length<130)return;const X=series(b);c._X=X;
@@ -633,7 +628,7 @@ async function onLiveSignal(c,sig){
   if(sig.conf>=CFG.minConf){
     const msg=`${sig.dir>0?'LONG':'SHORT'} ${c.base} · ${sig.trigs.map(t=>TRIG[t.key].name).join(' + ')} · ${grade(sig.conf)} confidence`;
     toast(msg,()=>openSheet(c.sym,sig.id));
-    if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`${sig.dir>0?'Buy':'Sell'} zone ${zoneTxt(c,sig)} · Stop ${P(c,sig.sl)} · Targets ${P(c,sig.tp1)} / ${P(c,sig.tp2)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
+    if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`${sig.dir>0?'Buy':'Sell'} zone ${zoneTxt(c,sig)} · Stop ${P(c,sig.sl)} · Target ${P(c,sig.tp)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
       try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}}
   }
 }
@@ -730,7 +725,7 @@ function renderBacktest(){
       <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">${(P1.n/BT.days).toFixed(1)} per day</small></div>
       <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">trades that made money</small></div>
       <div class="stat"><span>Avg return</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
-      <div class="stat"><span>Account change</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">at ${CFG.riskPct}% risk per trade · ${P1.tp2} hit target 2 · ${P1.sl} stopped out</small></div>
+      <div class="stat"><span>Account change</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">at ${CFG.riskPct}% risk per trade · ${P1.tp} hit target · ${P1.sl} stopped out</small></div>
       <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
     </div>`;
     const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
@@ -768,7 +763,6 @@ function openSig(sym){return SIGNALS.filter(s=>s.sym===sym&&!s.done).sort((a,b)=
 function zone(s){const a=s.entry-s.dir*0.3*s.slDist,b=s.entry+s.dir*0.2*s.slDist;return [Math.min(a,b),Math.max(a,b)]}
 function zoneState(c,s){if(!s||s.status!=='open'||!c.last)return null;const [lo,hi]=zone(s);if(c.last>=lo&&c.last<=hi)return 0;return (c.last>hi?1:-1)*s.dir}
 function zoneTxt(c,s){const [lo,hi]=zone(s);return P(c,lo)+'\u00a0– '+P(c,hi)}
-function zoneRR(s,px){const risk=Math.abs(px-s.sl),rew=Math.abs(s.tp1-px);return risk>0?rew/risk:0}
 function kPct(s){return (s.slPct&&s.lev?s.slPct*s.lev:CFG.marginLoss/100)*100}
 function retP(s){return s.R==null||isNaN(s.R)?NaN:s.R*kPct(s)}
 const fP=(x,d)=>x==null||isNaN(x)?'–':(x>=0?'+':'−')+Math.abs(x).toFixed(d==null?(Math.abs(x)>=100?0:1):d)+'%';
@@ -779,24 +773,22 @@ function sumLine(c){const {b,s}=counts(c);if(!b&&!s)return '<span class="mut">No
 
 function tradeBlock(c,s,coin){
   const st=STATUS[s.status],cls=s.dir>0?'L':'S',buy=s.dir>0?'Buy':'Sell',k=kPct(s);
-  const span=s.tp2-s.sl,pos=p=>clamp((p-s.sl)/span,0,1)*100;
+  const TP=s.tp!=null?s.tp:s.tp2,TR=s.tpR||3,span=TP-s.sl,pos=p=>clamp((p-s.sl)/span,0,1)*100;
   const [zl,zh]=zone(s),za=pos(zl),zb=pos(zh);
   const px=s.done?null:c.last,liveP=px?((px-s.entry)/s.slDist*s.dir)*k:null;
-  const box=s.done?{v:retP(s),l:'Result',cl:s.R>0?'up':s.R<0?'down':'flat'}:{v:2.25*k,l:'Expected profit',cl:'up'};
+  const box=s.done?{v:retP(s),l:'Result',cl:s.R>0?'up':s.R<0?'down':'flat'}:{v:TR*k,l:'Expected profit',cl:'up'};
   let note='';
-  if(!s.done){if(s.status==='tp1')note=`<div class="zn out">Target 1 already hit. Too late to enter.</div>`;
-    else{const z=zoneState(c,s);if(z===0)note=`<div class="zn in">✓ Price is in the ${buy.toLowerCase()} zone</div>`;else if(z===1)note=`<div class="zn out">Price has moved past the ${buy.toLowerCase()} zone. Wait for it to come back, or skip.</div>`;else if(z===-1)note=`<div class="zn out">Price is moving toward the stop loss. Better to skip.</div>`}}
+  if(!s.done){{const z=zoneState(c,s);if(z===0)note=`<div class="zn in">✓ Price is in the ${buy.toLowerCase()} zone</div>`;else if(z===1)note=`<div class="zn out">Price has moved past the ${buy.toLowerCase()} zone. Wait for it to come back, or skip.</div>`;else if(z===-1)note=`<div class="zn out">Price is moving toward the stop loss. Better to skip.</div>`}}
   return `<div class="call ${cls}${s.done?' done':''}">
     <div class="chead"><div class="cl">
       <div class="cn">${coin?`<h3>${esc(c.base)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span></div>
       <div class="cv">${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}${coin?` · ${esc(c.name)}`:''}</div></div>
       <div class="exp ${box.cl}"><b>${fP(box.v,0)}</b><span>${box.l}</span></div></div>
-    <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>${buy} zone</span><b>${zoneTxt(c,s)}</b></div><div class="r"><span>Target 2</span><b>${P(c,s.tp2)}</b></div></div>
+    <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>${buy} zone</span><b>${zoneTxt(c,s)}</b></div><div class="r"><span>Target</span><b>${P(c,TP)}</b></div></div>
     <div class="rbar" aria-hidden="true"><div class="ln"></div><div class="end sl"></div><div class="end tp"></div>
       <div class="zone" style="left:${Math.min(za,zb)}%;width:${Math.max(1.5,Math.abs(zb-za))}%"></div>
-      <div class="t1" style="left:${pos(s.tp1)}%"></div>
       ${px?`<div class="now" style="left:${pos(px)}%"></div>`:''}
-      <span class="lb l down">${fP(-k,0)}</span><span class="lb m up" style="left:${pos(s.tp1)}%">T1 ${fP(1.5*k,0)}</span><span class="lb r up">${fP(3*k,0)}</span></div>
+      <span class="lb l down">${fP(-k,0)}</span><span class="lb r up">${fP(TR*k,0)}</span></div>
     ${px?`<div class="ltp">Now <b>${P(c,px)}</b> · <span class="${liveP>=0?'up':'down'}">${fP(liveP)}</span> on this trade</div>`:''}
     ${note}
     <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span>${s.replay?'From history · ':''}${esc(vfmt(s.t))}</span><span class="st ${st[1]}">${st[0]}</span></div></div>`;
@@ -884,7 +876,7 @@ function renderStats(){
 }
 function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0)*CFG.riskPct,avgP=cl.length?cl.reduce((a,s)=>a+retP(s),0)/cl.length:NaN,dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
   return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:avgP,tot,dur:cl.length?dt/cl.length:NaN,
-    sl:cl.filter(s=>s.status==='sl').length,tp2:cl.filter(s=>s.status==='tp2').length}}
+    sl:cl.filter(s=>s.status==='sl').length,tp:cl.filter(s=>s.status==='tp'||s.status==='tp2').length}}
 const fR=x=>fP(x), fW=x=>isNaN(x)?'–':Math.round(x*100)+'%';
 function renderLog(){
   const mc=CFG.logConf||0,src=CFG.logSrc||'all';
@@ -899,12 +891,12 @@ function renderLog(){
     <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">open ones are under Trades</small></div>
     <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">trades that made money</small></div>
     <div class="stat"><span>Avg return</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per closed trade</small></div>
-    <div class="stat"><span>Account change</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`at ${CFG.riskPct}% risk per trade · ${P1.tp2} hit target 2 · ${P1.sl} stopped`:'none yet'}</small></div>
+    <div class="stat"><span>Account change</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`at ${CFG.riskPct}% risk per trade · ${P1.tp} hit target · ${P1.sl} stopped`:'none yet'}</small></div>
     <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">closed trades</small></div>
   </div>
   <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg on margin</th><th>Account change</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div>
   <p class="note" style="margin-top:8px">Rows with fewer than about 20 trades are mostly luck. Give it a few days before drawing conclusions.</p></div>
-  <p class="note" style="margin:0 0 10px">Results assume you take half off at target 1 and move the stop to entry, close the rest at target 2, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "from history" trades cover the last day and are rebuilt each time the page opens.</p>
+  <p class="note" style="margin:0 0 10px">Results assume you close the whole position at the target or the stop, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "from history" trades cover the last day and are rebuilt each time the page opens.</p>
   ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(history)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
   lastKeys='';
 }
@@ -921,10 +913,10 @@ function renderAbout(){
   <h4>How to read a trade</h4>
   <p><b>Buy zone / Sell zone.</b> The price range to enter in. If price has already left the zone, it's late, so wait or skip.</p>
   <p><b>Stop loss.</b> Where to exit if the trade goes wrong.</p>
-  <p><b>Target 1 and Target 2.</b> Target 1 is 1.5x what you risk and target 2 is 3x. Take half off at target 1 and move the stop to your entry, so the rest can't lose.</p>
+  <p><b>Target.</b> Where to take profit, set at ${CFG.tpR||2}x the distance to the stop loss. Close the whole position there.</p>
   <p><b>Leverage.</b> The most that keeps a stop-out under ${CFG.marginLoss}% of your margin, capped at ${CFG.maxLev}x (${CFG.maxLevSmall}x for less-traded coins).</p>
   <p><b>Confidence.</b> High (75+), Medium (60 to 74) or Low. It goes up when other signals agree with the trade and down when they disagree. Tap a trade to see exactly what supports it and what's against it.</p>
-  <p><b>Expected profit and results.</b> Shown as % of the margin you put in, at the suggested leverage. Expected profit assumes you take half off at target 1 and the rest at target 2. The bar under each trade runs from the stop loss (red, left) to target 2 (green, right). The grey block is the entry zone and the blue arrow is the current price.</p>
+  <p><b>Expected profit and results.</b> Shown as % of the margin you put in, at the suggested leverage. Expected profit is what you make if the target is hit. The bar under each trade runs from the stop loss (red, left) to the target (green, right). The grey block is the entry zone and the blue arrow is the current price.</p>
   <h4>What starts a trade</h4>
   ${T.map(([k,t])=>`<p><b>${esc(TRIG[k].name)}.</b> ${esc(t)}</p>`).join('')}
   <h4>What raises or lowers confidence</h4><p>Every trade starts at 40 (plus 10 for each extra trigger). Each signal below adds its points when it agrees with the trade and subtracts them when it disagrees. Green chips on a card are bullish, red are bearish.</p>
@@ -955,7 +947,7 @@ function openSheet(sym,sigId){
       <div><span>Margin needed</span><b>${usd(margin)}</b><small>at ${s.lev}x leverage</small></div>
       <div><span>Stop loss distance</span><b>${(s.slPct*100).toFixed(2)}%</b><small>from the signal price</small></div>
     </div>
-    <p class="note" style="margin-top:10px"><b style="color:var(--fg)">How to trade it:</b> ${buy==='buy'?'Buy':'Sell'} anywhere in the zone ${zoneTxt(c,s)} and set the stop loss at ${P(c,s.sl)}. Take half off at target 1 (${P(c,s.tp1)}, ${fP(1.5*kPct(s),0)} on margin) and move the stop to your entry. Let the rest run to target 2 (${P(c,s.tp2)}, ${fP(3*kPct(s),0)}). A stop-out loses about ${fP(kPct(s),0).replace('+','')} of margin. Close anything left after 24 hours. Change account size and risk in settings.</p></div>
+    <p class="note" style="margin-top:10px"><b style="color:var(--fg)">How to trade it:</b> ${buy==='buy'?'Buy':'Sell'} anywhere in the zone ${zoneTxt(c,s)} and set the stop loss at ${P(c,s.sl)}. Close it all at the target (${P(c,s.tp!=null?s.tp:s.tp2)}, ${fP((s.tpR||3)*kPct(s),0)} on margin). A stop-out loses about ${fP(kPct(s),0).replace('+','')} of margin. Close anything left after 24 hours. Change account size and risk in settings.</p></div>
     <div class="sec"><h4>Why this signal</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)}</b>${esc(t.why)}</div>`).join('')}</div></div>
     <div class="sec"><h4>Confidence: ${grade(s.conf)} (${s.conf} / 100)</h4><div class="pros"><div class="group"><h5 class="up">Supports the trade</h5>${li(pro,'b')}</div><div class="group"><h5 class="down">Against the trade</h5>${li(con,'s')}</div></div></div>`}
   else plan=`<div class="sec"><div class="banner">No trade on this coin right now. Here's everything we track for it.</div></div>`;
@@ -1001,7 +993,7 @@ async function loadChart(){
   priceLines.forEach(p=>cSeries.removePriceLine(p));priceLines=[];
   const s=sheetSig;
   if(s){const L=(price,color,title,style)=>priceLines.push(cSeries.createPriceLine({price,color,lineWidth:1,lineStyle:style,axisLabelVisible:true,title}));
-    {const [zl,zh]=zone(s);L(zh,'#e9b949','Zone',2);L(zl,'#e9b949','Zone',2)}L(s.sl,'#f0616d','Stop',0);L(s.tp1,'#2fc48d','T1',0);L(s.tp2,'#2fc48d','T2',0)}
+    {const [zl,zh]=zone(s);L(zh,'#e9b949','Zone',2);L(zl,'#e9b949','Zone',2)}L(s.sl,'#f0616d','Stop',0);L(s.tp!=null?s.tp:s.tp2,'#2fc48d','Target',0)}
   const ms=TFMS[tf],first=rows.length?rows[0].t:0;
   const marks=SIGNALS.filter(x=>x.sym===c.sym&&x.t-M5>=first).map(x=>{const bt=Math.floor((x.t-M5)/ms)*ms;return {time:lt(bt),position:x.dir>0?'belowBar':'aboveBar',color:x.dir>0?'#2fc48d':'#f0616d',shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'L':'S'}}).sort((a,b)=>a.time-b.time);
   const seen=new Set();cSeries.setMarkers(marks.filter(m=>{const k=m.time+m.text;if(seen.has(k))return false;seen.add(k);return true}));
@@ -1026,6 +1018,7 @@ function openSettings(){
     <div class="field"><label for="fRisk">Risk per trade (%)</label><input type="number" id="fRisk" min="0.1" max="5" step="0.1" value="${CFG.riskPct}"></div>
     <div class="field"><label for="fLev">Max leverage, top 50 by volume</label><input type="number" id="fLev" min="1" max="50" value="${CFG.maxLev}"></div>
     <div class="field"><label for="fLevS">Max leverage, rank 51 to 100</label><input type="number" id="fLevS" min="1" max="50" value="${CFG.maxLevSmall}"></div>
+    <div class="field"><label for="fTP">Target distance (x stop distance)</label><input type="number" id="fTP" min="1" max="5" step="0.5" value="${CFG.tpR||2}"><small>2 means the target is twice as far from entry as the stop. Applies to new signals.</small></div>
     <div class="field"><label for="fML">Max margin loss at stop (%)</label><input type="number" id="fML" min="5" max="60" value="${CFG.marginLoss}"><small>Leverage is lowered until a stop-out costs at most this share of margin.</small></div></div></div>
     <div class="sec"><h4>Triggers</h4><div class="form">${T}</div>
     <div class="row2" style="margin-top:10px"><div class="field"><label for="fVol">Breakout volume multiple</label><input type="number" id="fVol" min="1.5" max="10" step="0.5" value="${CFG.volMult}"></div>
@@ -1038,7 +1031,7 @@ function openSettings(){
 }
 function saveSettings(){
   const n=(id,d)=>{const v=parseFloat($(id).value);return isNaN(v)?d:v};
-  CFG.dir=$('#fDir').value;CFG.minConfView=n('#fConf',0);CFG.account=n('#fAcc',1000);CFG.riskPct=n('#fRisk',1);CFG.maxLev=n('#fLev',10);CFG.maxLevSmall=n('#fLevS',5);CFG.marginLoss=n('#fML',20);
+  CFG.dir=$('#fDir').value;CFG.minConfView=n('#fConf',0);CFG.account=n('#fAcc',1000);CFG.riskPct=n('#fRisk',1);CFG.maxLev=n('#fLev',10);CFG.maxLevSmall=n('#fLevS',5);CFG.marginLoss=n('#fML',20);CFG.tpR=n('#fTP',2);
   CFG.volMult=n('#fVol',3);CFG.oiPct=n('#fOI',3);CFG.minConf=n('#fMin',55);
   document.querySelectorAll('[data-trig]').forEach(x=>CFG.trig[x.dataset.trig]=x.checked);
   setAlerts($('#fAlerts').checked);saveCfg();updateBadge();closeSheet();scheduleRender();toast('Settings saved');
@@ -1095,7 +1088,7 @@ async function boot(){
   setStatus('Loading open interest, positioning and market sentiment…',1);
   await Promise.all([refreshDerivs(),loadFng()]);
   // drop the in-progress bar's index issues: last bar is forming
-  const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]);
+  const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]&&(s.done||s.tp!=null));
   for(const c of LIST)replayCoin(c);
   for(const s of saved){SIGNALS=SIGNALS.filter(r=>!(r.replay&&r.sym===s.sym&&r.t===s.t));SIGNALS.push(s);if(!s.done){const b=S[s.sym].bars;for(const x of b)if(x.t>=s.t&&x!==b[b.length-1])resolve(s,x)}}
   for(const c of LIST)computeChips(c);
