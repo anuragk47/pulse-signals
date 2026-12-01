@@ -39,6 +39,8 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .iconbtn .badge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--fg);color:var(--bg);font-size:11px;font-weight:800;display:grid;place-items:center}
 .status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding-bottom:8px;flex-wrap:wrap}
 #statusText{flex:1;min-width:0}
+.status:has(#statusText:empty){display:none}
+h1 .ttl{display:inline-flex;align-items:center;gap:10px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
 .dot.live{background:var(--bull);box-shadow:0 0 0 3px rgba(47,196,141,.18)}
 .dot.err{background:var(--bear)}
@@ -231,7 +233,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
 <header>
   <div class="wrap">
     <div class="hrow">
-      <h1>Pulse Signals <small>TOP 100 BY VOLUME · INTRADAY</small></h1>
+      <h1><span class="ttl">Pulse Signals <span class="dot" id="dot" title="Green: live data. Red: offline."></span></span></h1>
       <button class="iconbtn" id="btnAlerts" aria-label="Turn alerts on or off" title="Alerts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
       </button>
@@ -240,7 +242,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
         <span class="badge" id="fBadge" hidden>0</span>
       </button>
     </div>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Starting…</span></div>
+    <div class="status"><span id="statusText">Starting…</span></div>
     <div class="tabs" role="toolbar" aria-label="View">
       <button class="pill" data-view="signals" aria-pressed="true">Trades</button>
       <button class="pill" data-view="movers" aria-pressed="false">Hot coins</button>
@@ -259,7 +261,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.15 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.16 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -755,7 +757,7 @@ function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(
 function fatal(title,msg){const bn=$('#banner');bn.hidden=false;bn.className='banner err';bn.innerHTML=`<b>${esc(title)}</b>${esc(msg)}`;$('#dot').className='dot err';$('#statusText').textContent=title}
 function setLive(ok,msg){$('#dot').className='dot '+(ok?'live':'err');if(!ok&&msg)$('#statusText').textContent=msg}
 function statusTick(){if(!booted)return;const nxt=M5-(Date.now()%M5);const m=Math.floor(nxt/60000),s=Math.floor(nxt%60000/1000);
-  $('#statusText').textContent=(wsAlive?'Live':'Offline')+` · ${LIST.length} coins · next 5m close in ${m}:${String(s).padStart(2,'0')}`+(FNG?` · Fear & Greed ${FNG.v} (${esc(FNG.label)})`:'')}
+  $('#statusText').textContent=wsAlive?(ready?'':'Fetching new candles…'):'Offline · reconnecting…'}
 let toastT;
 function toast(msg,onClick){const t=$('#toast');t.textContent=msg;t.hidden=false;t.onclick=()=>{t.hidden=true;onClick&&onClick()};clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,8000)}
 function flashCard(sym){const el=document.querySelector(`.card[data-sym="${sym}"]`);if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
