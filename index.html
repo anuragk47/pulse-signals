@@ -683,6 +683,7 @@ function filtered(){
 }
 let lastKeys='';
 function render(){
+  const side=view==='log'||view==='about';$('#stats').hidden=side;$('.search').hidden=side;
   renderStats();renderSubbar();
   if(view==='log')return renderLog();if(view==='about')return renderAbout();
   const xs=filtered();const v=$('#view');
@@ -703,10 +704,29 @@ function renderStats(){
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+s.R,0)/closed.length:NaN;
   $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>In entry zone</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
 }
+function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0),dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
+  return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:cl.length?tot/cl.length:NaN,tot,dur:cl.length?dt/cl.length:NaN,
+    sl:cl.filter(s=>s.status==='sl').length,tp2:cl.filter(s=>s.status==='tp2').length}}
+const fR=x=>isNaN(x)?'–':(x>=0?'+':'')+x.toFixed(2)+'R', fW=x=>isNaN(x)?'–':Math.round(x*100)+'%';
 function renderLog(){
-  const xs=SIGNALS.slice().sort((a,b)=>b.t-a.t);
-  $('#view').innerHTML=`<div class="banner">Every trade signal from the last day, including ones replayed from price history when the page opened. Results assume half the position closes at TP1 with the stop moved to entry, the rest at TP2, and anything left closes after 24 hours. Fees and slippage are not included. Time open is measured in 5-minute candles, so it is approximate.</div>
-  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Trigger</th><th>Conf</th><th>Entry</th><th>Lev</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date(s.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(replay)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${s.R==null?'–':(s.R>=0?'+':'')+s.R.toFixed(2)+'R'}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No signals yet.</div>'}`;
+  const mc=CFG.logConf||0,src=CFG.logSrc||'all';
+  const base=SIGNALS.filter(s=>src==='all'||(src==='live'?!s.replay:s.replay));
+  const xs=base.filter(s=>s.conf>=mc).sort((a,b)=>b.t-a.t);const P1=perf(xs);
+  const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
+  const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}">${l} <span class="ck">✓</span></button>`).join('');
+  $('#view').innerHTML=`<div class="sec"><h4>Minimum confidence</h4><div class="subbar">${pills('logconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],mc)}</div>
+  <h4>Signals</h4><div class="subbar">${pills('logsrc',[['all','Live and replayed'],['live','Live only'],['replay','Replayed only']],src)}</div></div>
+  <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+    <div class="stat"><span>Trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">${P1.closed} closed · ${P1.open} open</small></div>
+    <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">result above 0R</small></div>
+    <div class="stat"><span>Avg result</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per closed trade</small></div>
+    <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`${P1.tp2} hit TP2 · ${P1.sl} stopped`:'no closed trades'}</small></div>
+    <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">closed trades</small></div>
+  </div>
+  <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg result</th><th>Total</th><th>Open</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td><td class="num">${q.open}</td></tr>`}).join('')}</tbody></table></div>
+  <p class="mut" style="font-size:12.5px;margin:8px 0 0">Bands with fewer than about 20 closed trades are mostly noise, so give it a few days before drawing conclusions. Replayed trades are scored without funding and order book data, so their confidence runs a little lower than live ones.</p></div>
+  <div class="banner">Every trade signal from the last day, including ones replayed from price history when the page opened. Results assume half the position closes at TP1 with the stop moved to entry, the rest at TP2, and anything left closes after 24 hours. Fees and slippage are not included. Time open is measured in 5-minute candles, so it is approximate.</div>
+  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Trigger</th><th>Conf</th><th>Entry</th><th>Lev</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date(s.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(replay)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${s.R==null?'–':(s.R>=0?'+':'')+s.R.toFixed(2)+'R'}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No signals at this confidence level yet.</div>'}`;
   lastKeys='';
 }
 function renderAbout(){
@@ -839,6 +859,8 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-open],[data-sig2],.card,a');if(!t)return;
   if(t.tagName==='A')return;
   if(t.dataset.view){view=t.dataset.view;LS.set('ps.view',view);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b===t));lastKeys='';render();return}
+  if(t.dataset.logconf!=null){CFG.logConf=+t.dataset.logconf;saveCfg();render();return}
+  if(t.dataset.logsrc){CFG.logSrc=t.dataset.logsrc;saveCfg();render();return}
   if(t.dataset.zone){CFG.zoneOnly=t.dataset.zone==='1';saveCfg();lastKeys='';render();return}
   if(t.dataset.watch){e.stopPropagation();const s=t.dataset.watch;WATCH.has(s)?WATCH.delete(s):WATCH.add(s);LS.set('ps.watch',[...WATCH]);t.setAttribute('aria-pressed',WATCH.has(s));if(view==='watch'){lastKeys='';render()}return}
   if(t.dataset.mini){e.stopPropagation();const c=S[t.dataset.sym];c.miniTf=t.dataset.mini;const card=t.closest('.card');card.querySelectorAll('[data-mini]').forEach(b=>b.setAttribute('aria-pressed',b===t));drawSpark(card.querySelector('canvas'),c);return}
