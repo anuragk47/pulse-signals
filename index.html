@@ -151,6 +151,10 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .cfoot .st{margin-left:auto}
 .callcard{padding:0;background:none;border:none}
 .callcard .spark{height:120px;margin:0 -4px}
+body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
+.callcard .sumline{margin-top:-2px;font-size:14px}
+.callcard .chips{padding-left:0;gap:6px}
+.callcard .chip{font-size:12.5px;padding:5px 9px;border-radius:10px}
 .lv3 .zr{white-space:nowrap;font-size:clamp(11px,3.3vw,13.5px)}
 .lv3 .zn{display:inline;font-size:11px;font-weight:700;margin-left:4px}
 .zn.in{color:var(--bull)} .zn.late{color:var(--accent)} .zn.risk{color:var(--bear)}
@@ -262,7 +266,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.13 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.14 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -800,8 +804,8 @@ function tradeBlock(c,s,coin){
       ${px?`<div class="now" style="left:${pos(px)}%"></div>`:''}
       <span class="lb l down">${fP(-k,0)}</span>${px?`<span class="lb m" style="left:${clamp(pos(px),14,86)}%">Now <b>${P(c,px)}</b> <span class="${liveP>=0?'up':'down'}">${fP(liveP)}</span></span>`:''}<span class="lb r up">${fP(TR*k,0)}</span></div>
     ${coin?`<div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
-    <div class="tfrow">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>`:''}
-    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span>${esc(vfmt(s.t))}</span><span class="st ${st[1]}">${st[0]}</span></div></div>`;
+    <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>`:''}
+    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span>${esc(vfmt(s.t))}</span>${coin&&!s.done?'':`<span class="st ${st[1]}">${st[0]}</span>`}</div>${coin?`<div class="sumline">${ICON_SPARK}${sumLine(c)}</div>${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},6)}</div>`:''}`:''}</div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
   return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}">${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
@@ -815,7 +819,7 @@ function cardHtml(c){
       <div class="cmeta">${metaLine(c)}${c.mult>1?` · price per ${c.mult.toLocaleString()} ${esc(c.base)}`:''}</div></div>
       <button class="iconbtn watch" data-watch="${esc(c.sym)}" aria-pressed="${WATCH.has(c.sym)}" aria-label="Add to watchlist">${ICON_BM}</button></div>
     <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
-    <div class="tfrow">${['1H','4H','1D','7D','1M','3M','1Y'].map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
+    <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
     ${s?tradeBlock(c,s):''}
     <div class="sumline">${ICON_SPARK}${sumLine(c)}</div>
     ${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},5)}</div>`:''}
@@ -876,9 +880,12 @@ function render(){
     const keep=el.querySelector('.spark'),ns=ne.querySelector('.spark');if(keep&&ns)ns.replaceWith(keep);if(el.classList.contains('flash'))ne.classList.add('flash');el.replaceWith(ne)}}
   v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const key=c.miniTf+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv._hi!=null)return;if(cv.dataset.k!==key||c.miniTf==='4H'||c.miniTf==='1H'){cv.dataset.k=key;drawSpark(cv,c)}});
 }
-function renderSubbar(){const el=$('#subbar');if(view!=='signals'||!booted){el.hidden=true;return}el.hidden=false;
+function chartPill(){return `<button class="pill" data-charts="1" aria-pressed="${CFG.charts!==false}" style="margin-left:auto">Charts ${CFG.charts!==false?'on':'off'} <span class="ck">✓</span></button>`}
+function renderSubbar(){const el=$('#subbar');document.body.classList.toggle('nocharts',CFG.charts===false);
+  const cards=['signals','movers','all','watch'].includes(view);if(!cards||!booted){el.hidden=true;return}el.hidden=false;
+  if(view!=='signals'){el.innerHTML=chartPill();return}
   const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length,all=LIST.filter(c=>openSig(c.sym)).length;
-  el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">Ready to enter (${n}) <span class="ck">✓</span></button>`}
+  el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">Ready to enter (${n}) <span class="ck">✓</span></button>${chartPill()}`}
 function renderStats(){
   const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length;
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN;
@@ -1070,6 +1077,7 @@ document.addEventListener('click',e=>{
   if(t.id==='btCancel'){if(btRun)btRun.cancel=true;return}
   if(t.dataset.logconf!=null){CFG.logConf=+t.dataset.logconf;saveCfg();render();return}
   if(t.dataset.logsrc){CFG.logSrc=t.dataset.logsrc;saveCfg();render();return}
+  if(t.dataset.charts){CFG.charts=CFG.charts===false;saveCfg();renderSubbar();lastKeys='';render();return}
   if(t.dataset.zone){CFG.zoneOnly=t.dataset.zone==='1';saveCfg();lastKeys='';render();return}
   if(t.dataset.watch){e.stopPropagation();const s=t.dataset.watch;WATCH.has(s)?WATCH.delete(s):WATCH.add(s);LS.set('ps.watch',[...WATCH]);t.setAttribute('aria-pressed',WATCH.has(s));if(view==='watch'){lastKeys='';render()}return}
   if(t.dataset.mini){e.stopPropagation();const c=S[t.dataset.sym];c.miniTf=t.dataset.mini;const card=t.closest('.card');card.querySelectorAll('[data-mini]').forEach(b=>b.setAttribute('aria-pressed',b===t));drawSpark(card.querySelector('canvas'),c);return}
