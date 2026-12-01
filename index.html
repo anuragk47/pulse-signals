@@ -558,7 +558,7 @@ async function onLiveSignal(c,sig){
       try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}}
   }
 }
-function persist(){LS.set('ps.signals',SIGNALS.filter(s=>!s.replay).slice(-300))}
+function persist(){LS.set('ps.signals',SIGNALS.filter(s=>!s.replay).slice(-1000))}
 
 /* ============================== websocket ============================== */
 function connect(){
@@ -725,7 +725,7 @@ function renderLog(){
   </div>
   <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg result</th><th>Total</th><th>Open</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td><td class="num">${q.open}</td></tr>`}).join('')}</tbody></table></div>
   <p class="mut" style="font-size:12.5px;margin:8px 0 0">Bands with fewer than about 20 closed trades are mostly noise, so give it a few days before drawing conclusions. Replayed trades are scored without funding and order book data, so their confidence runs a little lower than live ones.</p></div>
-  <div class="banner">Every trade signal from the last day, including ones replayed from price history when the page opened. Results assume half the position closes at TP1 with the stop moved to entry, the rest at TP2, and anything left closes after 24 hours. Fees and slippage are not included. Time open is measured in 5-minute candles, so it is approximate.</div>
+  <div class="banner">Live signals are kept in this browser for 30 days (up to 1,000). Replayed signals cover the last day of price history and are rebuilt each time the page opens. Results assume half the position closes at TP1 with the stop moved to entry, the rest at TP2, and anything left closes after 24 hours. Fees and slippage are not included. Time open is measured in 5-minute candles, so it is approximate.</div>
   ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Trigger</th><th>Conf</th><th>Entry</th><th>Lev</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date(s.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(replay)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${s.R==null?'–':(s.R>=0?'+':'')+s.R.toFixed(2)+'R'}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No signals at this confidence level yet.</div>'}`;
   lastKeys='';
 }
@@ -889,7 +889,7 @@ async function boot(){
   setStatus('Loading open interest, positioning and news…',1);
   await Promise.all([refreshDerivs(),loadNews()]);
   // drop the in-progress bar's index issues: last bar is forming
-  const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<2*D1&&S[s.sym]);
+  const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]);
   for(const c of LIST)replayCoin(c);
   for(const s of saved){SIGNALS=SIGNALS.filter(r=>!(r.replay&&r.sym===s.sym&&r.t===s.t));SIGNALS.push(s);if(!s.done){const b=S[s.sym].bars;for(const x of b)if(x.t>=s.t&&x!==b[b.length-1])resolve(s,x)}}
   for(const c of LIST)computeChips(c);
