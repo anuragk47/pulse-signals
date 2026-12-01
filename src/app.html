@@ -107,7 +107,11 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .thead .lev{font-family:var(--mono);font-weight:600}
 .thead .conf{margin-left:auto;font-size:12.5px;color:var(--muted)}
 .thead .conf b{color:var(--fg);font-family:var(--mono)}
-.levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.levels .ez{grid-column:1/-1}
+.zn{font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:center}
+.zn.in{color:var(--bull)} .zn.out{color:var(--accent)}
+.subbar{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
 .levels div{min-width:0}
 .levels span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700}
 .levels b{font-family:var(--mono);font-size:13px;font-weight:600;overflow-wrap:anywhere}
@@ -200,6 +204,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div id="banner" hidden></div>
   <div class="stats" id="stats"></div>
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
+  <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
   <p class="disc">Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
@@ -542,7 +547,7 @@ async function onLiveSignal(c,sig){
   if(sig.conf>=CFG.minConf){
     const msg=`${sig.dir>0?'LONG':'SHORT'} ${c.base} · ${sig.trigs.map(t=>TRIG[t.key].name).join(' + ')} · confidence ${sig.conf}`;
     toast(msg,()=>openSheet(c.sym,sig.id));
-    if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`Entry ${P(c,sig.entry)} · SL ${P(c,sig.sl)} · TP ${P(c,sig.tp1)} / ${P(c,sig.tp2)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
+    if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`Entry ${zoneTxt(c,sig)} · SL ${P(c,sig.sl)} · TP ${P(c,sig.tp1)} / ${P(c,sig.tp2)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
       try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}}
   }
 }
@@ -601,7 +606,11 @@ const ICON_NEWS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const ICON_BM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
 
 function activeSig(sym){const a=SIGNALS.filter(s=>s.sym===sym);a.sort((x,y)=>y.t-x.t);return a.find(s=>!s.done)||a.find(s=>s.done&&Date.now()-(s.endT||s.t)<2*H1)||null}
-function openSig(sym){return SIGNALS.filter(s=>s.sym===sym&&s.status==='open').sort((a,b)=>b.t-a.t)[0]||null}
+function openSig(sym){return SIGNALS.filter(s=>s.sym===sym&&!s.done).sort((a,b)=>b.t-a.t)[0]||null}
+function zone(s){const a=s.entry-s.dir*0.3*s.slDist,b=s.entry+s.dir*0.2*s.slDist;return [Math.min(a,b),Math.max(a,b)]}
+function zoneState(c,s){if(!s||s.status!=='open'||!c.last)return null;const [lo,hi]=zone(s);if(c.last>=lo&&c.last<=hi)return 0;return (c.last>hi?1:-1)*s.dir}
+function zoneTxt(c,s){const [lo,hi]=zone(s);return P(c,lo)+' – '+P(c,hi)}
+function zoneRR(s,px){const risk=Math.abs(px-s.sl),rew=Math.abs(s.tp1-px);return risk>0?rew/risk:0}
 function counts(c){let b=0,s=0;for(const x of c.chips){if(x.tone>0)b++;else if(x.tone<0)s++}return {b,s}}
 function sumLine(c){const {b,s}=counts(c);if(!b&&!s)return c.chips.length?`<span>${c.chips.length} neutral signal${c.chips.length>1?'s':''} detected</span>`:'<span class="mut">No signals right now</span>';
   const parts=[];if(b)parts.push(`<span class="up">${b} Bullish</span>`);if(s)parts.push(`<span class="down">${s} Bearish</span>`);return `<span>${parts.join(' &amp; ')} signal${b+s>1?'s':''} detected</span>`}
@@ -611,8 +620,8 @@ function tradeBlock(c,s,compact){
   const rTxt=s.R!=null?` · ${s.R>=0?'+':''}${s.R.toFixed(2)}R`:(s.status==='open'||s.status==='tp1')?` · now ${((c.last-s.entry)/s.slDist*s.dir).toFixed(2)}R`:'';
   return `<div class="trade ${cls}${s.done?' done':''}">
     <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="mut" style="font-size:13px">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span class="conf">Confidence <b>${s.conf}</b></span></div>
-    <div class="levels"><div><span>Entry</span><b>${P(c,s.entry)}</b></div><div><span>Stop</span><b class="down">${P(c,s.sl)}</b></div><div><span>TP1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>TP2</span><b class="up">${P(c,s.tp2)}</b></div></div>
-    ${s.status==='open'&&c.last?(()=>{const r=(c.last-s.entry)/s.slDist*s.dir;return r>0.5?`<div class="tfoot" style="color:var(--accent)">Price is already ${r.toFixed(1)}R past entry, so entering now gives a worse reward to risk.</div>`:r<-0.5?`<div class="tfoot" style="color:var(--accent)">Price has moved ${(-r).toFixed(1)}R toward the stop. The setup is weakening.</div>`:''})():''}
+    <div class="levels"><div class="ez"><span>Entry zone</span><b>${zoneTxt(c,s)}</b></div><div><span>Stop</span><b class="down">${P(c,s.sl)}</b></div><div><span>TP1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>TP2</span><b class="up">${P(c,s.tp2)}</b></div></div>
+    ${(()=>{if(s.done)return '';if(s.status==='tp1')return `<div class="zn out">TP1 already hit. Too late to enter. If you hold it, the stop is now at entry.</div>`;const z=zoneState(c,s);if(z===0)return `<div class="zn in">● Price ${P(c,c.last)} is in the entry zone</div>`;if(z===1)return `<div class="zn out">Price ${P(c,c.last)} has run past the entry zone toward the target. Wait for a pullback into the zone or skip.</div>`;if(z===-1)return `<div class="zn out">Price ${P(c,c.last)} has moved past the entry zone toward the stop. The setup is weakening.</div>`;return ''})()}
     <div class="tfoot"><span class="st ${st[1]}">${st[0]}</span><span>${s.replay?'Replayed from history · ':''}${esc(ago(s.t))} · open ${openFor(s)}${rTxt}</span></div></div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
@@ -659,7 +668,7 @@ function filtered(){
   const q=$('#q').value.trim().toLowerCase();let xs=LIST.filter(c=>c.bars.length>0);
   if(q)xs=xs.filter(c=>c.name.toLowerCase().includes(q)||c.base.toLowerCase().includes(q));
   const dirOk=s=>CFG.dir==='both'||(CFG.dir==='long'?s.dir>0:s.dir<0);
-  if(view==='signals'){xs=xs.filter(c=>{const s=openSig(c.sym);return s&&dirOk(s)&&s.conf>=CFG.minConfView});xs.sort((a,b)=>openSig(b.sym).t-openSig(a.sym).t)}
+  if(view==='signals'){xs=xs.filter(c=>{const s=openSig(c.sym);return s&&dirOk(s)&&s.conf>=CFG.minConfView&&(!CFG.zoneOnly||zoneState(c,s)===0)});xs.sort((a,b)=>openSig(b.sym).t-openSig(a.sym).t)}
   else if(view==='movers'){xs=xs.filter(c=>c.chips.some(x=>x.tone));xs.sort((a,b)=>{const ca=counts(a),cb=counts(b);return Math.max(cb.b,cb.s)-Math.max(ca.b,ca.s)||Math.abs(b.chg24)-Math.abs(a.chg24)})}
   else if(view==='watch'){xs=xs.filter(c=>WATCH.has(c.sym))}
   else xs.sort((a,b)=>a.rank-b.rank);
@@ -667,11 +676,11 @@ function filtered(){
 }
 let lastKeys='';
 function render(){
-  renderStats();
+  renderStats();renderSubbar();
   if(view==='log')return renderLog();if(view==='about')return renderAbout();
   const xs=filtered();const v=$('#view');
   if(!booted){v.innerHTML='';return}
-  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?'No trades are open to enter right now. New signals appear here the moment a 5-minute candle closes with a trigger. Closed trades are in the Trade log. Check <b>Most signals</b> or <b>All coins</b> meanwhile.':view==='watch'?'Tap the bookmark on any coin to add it to your watchlist.':'No coins match.'}</div>`;lastKeys='';return}
+  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?(CFG.zoneOnly?'No open trade is inside its entry zone right now. Switch to All open trades to see the rest.':'No trades are open right now.')+' New signals appear here the moment a 5-minute candle closes with a trigger. Closed trades are in the Trade log. Check <b>Most signals</b> or <b>All coins</b> meanwhile.':view==='watch'?'Tap the bookmark on any coin to add it to your watchlist.':'No coins match.'}</div>`;lastKeys='';return}
   const keys=xs.slice(0,120).map(c=>c.sym).join(',');
   if(keys!==lastKeys||!v.querySelector('.grid')){v.innerHTML=`<div class="grid">${xs.slice(0,120).map(cardHtml).join('')}</div>`;lastKeys=keys}
   else{for(const c of xs.slice(0,120)){const el=v.querySelector(`.card[data-sym="${c.sym}"]`);if(!el)continue;const tmp=document.createElement('div');tmp.innerHTML=cardHtml(c);const ne=tmp.firstElementChild;
@@ -679,10 +688,13 @@ function render(){
     const keep=el.querySelector('.spark');ne.querySelector('.spark').replaceWith(keep);if(el.classList.contains('flash'))ne.classList.add('flash');el.replaceWith(ne)}}
   v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const key=c.miniTf+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv.dataset.k!==key||c.miniTf==='4H'){cv.dataset.k=key;drawSpark(cv,c)}});
 }
+function renderSubbar(){const el=$('#subbar');if(view!=='signals'||!booted){el.hidden=true;return}el.hidden=false;
+  const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length,all=LIST.filter(c=>openSig(c.sym)).length;
+  el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open trades (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">In entry zone (${n}) <span class="ck">✓</span></button>`}
 function renderStats(){
-  const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>s.status==='open');
+  const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length;
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+s.R,0)/closed.length:NaN;
-  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Signals 24h</span><b>${SIGNALS.filter(s=>Date.now()-s.t<D1).length}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
+  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>In entry zone</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
 }
 function renderLog(){
   const xs=SIGNALS.slice().sort((a,b)=>b.t-a.t);
@@ -702,7 +714,7 @@ function renderAbout(){
   <p><b>Crowded extreme (Derivatives).</b> 5m RSI above ${CFG.rsiHi} with funding at least +0.03% and a red candle (short), or RSI below ${CFG.rsiLo} with funding at or below 0 and a green candle (long).</p>
   <p><b>Liquidation flush (Derivatives).</b> A burst of one-sided liquidations, a move of 1.5 ATR, then a reversal candle. Binance only streams a sample of liquidations, so totals are understated.</p>
   <p><b>Breaking news move (News).</b> A bullish or bearish headline from the last hour, followed by a price move of at least 1 ATR the same way on rising volume.</p>
-  <h4>Trade plan</h4><p>Entry is the trigger candle's close. The stop is the larger of 1.5 ATR(14, 5m) or just beyond the last three candles, capped at 3 ATR. TP1 is 1.5x the stop distance and TP2 is 3x. Leverage is the most that keeps a stop-out under ${CFG.marginLoss}% of margin, capped at ${CFG.maxLev}x (or ${CFG.maxLevSmall}x for coins ranked 51 to 100). Position size risks ${CFG.riskPct}% of your account. Trades close after 24 hours at the latest.</p>
+  <h4>Trade plan</h4><p>The entry zone runs from 0.3x the stop distance on the pullback side of the trigger close to 0.2x on the chase side.  The stop is the larger of 1.5 ATR(14, 5m) or just beyond the last three candles, capped at 3 ATR. TP1 is 1.5x the stop distance and TP2 is 3x. Leverage is the most that keeps a stop-out under ${CFG.marginLoss}% of margin, capped at ${CFG.maxLev}x (or ${CFG.maxLevSmall}x for coins ranked 51 to 100). Position size risks ${CFG.riskPct}% of your account. Trades close after 24 hours at the latest.</p>
   <h4>Confidence</h4><p>Starts at 45. Extra triggers on the same candle add 12 each. The 1h trend adds or subtracts 15, the order book within 1% of price adds or subtracts 10, very high volume and favourable funding add 5, and liquidity rank adjusts by 5.</p>
   <h4>Context chips</h4><p>Cards also show bullish, bearish and neutral context in four groups: Technicals, Derivatives and flows (funding, open interest, liquidations, long/short ratio), Fundamentals (circulating supply, FDV, turnover, distance from all-time high) and News (CryptoCompare headlines tagged by keywords). Chips inform the picture but do not open trades by themselves.</p>
   <h4>Sources</h4><p>Prices, funding, open interest and liquidations from Binance USDT-M Futures public data. Market cap and supply from CoinGecko. Headlines from CryptoCompare. No account or API key is needed.</p>
@@ -727,7 +739,7 @@ function openSheet(sym,sigId){
       <div><span>Reward : risk</span><b>1.5 / 3.0</b><small>TP1 / TP2</small></div>
       <div><span>Position size</span><b>${usd(notional)}</b><small>${qty.toPrecision(4)} ${esc(c.base)}${c.mult>1?' ×'+c.mult:''}</small></div>
       <div><span>Margin at ${s.lev}x</span><b>${usd(margin)}</b><small>risks ${usd(riskAmt)} (${CFG.riskPct}%)</small></div>
-    </div><p class="mut" style="font-size:12.5px;margin:8px 0 0">Sized for a ${usd(CFG.account)} account. Close half at TP1 and move the stop to entry. Change account size in settings.</p></div>
+    </div><p class="mut" style="font-size:12.5px;margin:8px 0 0">Enter anywhere in the zone ${zoneTxt(c,s)}. The stop and targets stay fixed, so TP1 reward to risk ranges from ${Math.min(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} to ${Math.max(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} across the zone. Sized for a ${usd(CFG.account)} account at the signal price ${P(c,s.entry)}. Close half at TP1 and move the stop to entry. Change account size in settings.</p></div>
     <div class="sec"><h4>Why it fired</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)} <span class="mut" style="font-weight:500">· ${esc(TRIG[t.key].group)}</span></b>${esc(t.why)}</div>`).join('')}</div></div>
     <div class="sec"><h4>Confidence ${s.conf} / 100</h4><div class="group"><ul>${s.parts.map(p=>`<li><i class="${p[0]==='b'?'b':p[0]==='s'?'s':''}"></i>${esc(p[1])}</li>`).join('')}</ul></div></div>`}
   else plan=`<div class="sec"><div class="banner">No trade signal on this coin right now. Context signals are below.</div></div>`;
@@ -769,7 +781,7 @@ async function loadChart(){
   priceLines.forEach(p=>cSeries.removePriceLine(p));priceLines=[];
   const s=sheetSig;
   if(s){const L=(price,color,title,style)=>priceLines.push(cSeries.createPriceLine({price,color,lineWidth:1,lineStyle:style,axisLabelVisible:true,title}));
-    L(s.entry,'#e9b949','Entry',2);L(s.sl,'#f0616d','SL',0);L(s.tp1,'#2fc48d','TP1',0);L(s.tp2,'#2fc48d','TP2',0)}
+    {const [zl,zh]=zone(s);L(zh,'#e9b949','Zone',2);L(zl,'#e9b949','Zone',2)}L(s.sl,'#f0616d','SL',0);L(s.tp1,'#2fc48d','TP1',0);L(s.tp2,'#2fc48d','TP2',0)}
   const ms=TFMS[tf],first=rows.length?rows[0].t:0;
   const marks=SIGNALS.filter(x=>x.sym===c.sym&&x.t-M5>=first).map(x=>{const bt=Math.floor((x.t-M5)/ms)*ms;return {time:lt(bt),position:x.dir>0?'belowBar':'aboveBar',color:x.dir>0?'#2fc48d':'#f0616d',shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'L':'S'}}).sort((a,b)=>a.time-b.time);
   const seen=new Set();cSeries.setMarkers(marks.filter(m=>{const k=m.time+m.text;if(seen.has(k))return false;seen.add(k);return true}));
@@ -820,6 +832,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-open],[data-sig2],.card,a');if(!t)return;
   if(t.tagName==='A')return;
   if(t.dataset.view){view=t.dataset.view;LS.set('ps.view',view);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b===t));lastKeys='';render();return}
+  if(t.dataset.zone){CFG.zoneOnly=t.dataset.zone==='1';saveCfg();lastKeys='';render();return}
   if(t.dataset.watch){e.stopPropagation();const s=t.dataset.watch;WATCH.has(s)?WATCH.delete(s):WATCH.add(s);LS.set('ps.watch',[...WATCH]);t.setAttribute('aria-pressed',WATCH.has(s));if(view==='watch'){lastKeys='';render()}return}
   if(t.dataset.mini){e.stopPropagation();const c=S[t.dataset.sym];c.miniTf=t.dataset.mini;const card=t.closest('.card');card.querySelectorAll('[data-mini]').forEach(b=>b.setAttribute('aria-pressed',b===t));drawSpark(card.querySelector('canvas'),c);return}
   if(t.dataset.tf){sheetTf=t.dataset.tf;document.querySelectorAll('[data-tf]').forEach(b=>b.setAttribute('aria-pressed',b===t));buildChart();loadChart();return}
