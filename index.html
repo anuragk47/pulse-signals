@@ -84,11 +84,6 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .tfrow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .tfrow::-webkit-scrollbar{display:none}
 .tfrow .pill{padding:6px 16px;font-family:var(--mono);font-size:13px}
-.news{display:flex;gap:10px;align-items:flex-start}
-.news svg{flex:none;width:20px;height:20px;margin-top:2px;color:var(--muted)}
-.news a{color:var(--fg);text-decoration:none;font-weight:600;font-size:15px;line-height:1.35}
-.news a:hover{text-decoration:underline}
-.news .when{color:var(--muted);font-size:12.5px;margin-top:3px}
 .sumline{display:flex;gap:10px;align-items:center;font-size:15.5px;font-weight:500}
 .sumline svg{width:20px;height:20px;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding-left:30px}
@@ -213,7 +208,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.7 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.8 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -229,8 +224,7 @@ const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const FAPI='https://fapi.binance.com';
 const WSBASE='wss://fstream.binance.com';
-const CG_URL='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h';
-const NEWS_URL='https://min-api.cryptocompare.com/data/v2/news/?lang=EN';
+const CG_URL='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h,7d';
 const M5=300000, H1=3600000, D1=86400000;
 
 async function getJSON(url,tries=2){
@@ -250,7 +244,7 @@ async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length
 
 /* ============================== config ============================== */
 const DEF={account:1000,riskPct:1,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:3,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
-  trig:{breakout:true,squeeze:true,vwap:true,oi:true,fundrsi:true,liq:true,news:true},dir:'both',minConfView:0};
+  trig:{breakout:true,squeeze:true,vwap:true,oi:true,fundrsi:true,liq:true},dir:'both',minConfView:0};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
 const saveCfg=()=>LS.set('ps.cfg',CFG);
 let WATCH=new Set(LS.get('ps.watch',[]));
@@ -261,16 +255,15 @@ const TRIG={
   vwap:{name:'VWAP reclaim',group:'Technicals'},
   oi:{name:'Open interest surge',group:'Derivatives'},
   fundrsi:{name:'Crowded extreme',group:'Derivatives'},
-  liq:{name:'Liquidation flush',group:'Derivatives'},
-  news:{name:'Breaking news move',group:'News'}
+  liq:{name:'Liquidation flush',group:'Derivatives'}
 };
-const GROUPS={tech:'Technicals',deriv:'Derivatives & flows',fund:'Fundamentals',news:'News'};
+const GROUPS={tech:'Technicals',pos:'Positioning',fund:'Fundamentals',mkt:'Market'};
+const GTAG={tech:'TECH',pos:'POS',fund:'FUND',mkt:'MKT'};
 
 /* ============================== state ============================== */
 const S={};            // sym -> coin state
 let LIST=[];           // ordered coins
 let SIGNALS=[];        // all trade signals (replay + live)
-let NEWS=[];           // headlines
 let view=LS.get('ps.view','signals');
 let ws=null, wsAlive=false, lastClose=0, booted=false;
 let sheetSym=null, sheetSig=null, sheetTf='5m';
@@ -311,7 +304,7 @@ function dur(ms){const m=Math.max(1,Math.round(ms/60000));if(m<60)return m+'m';c
 function openFor(s){return s.done?'~'+dur((s.endT||s.t)+M5-s.t):dur(Date.now()-s.t)+' so far'}
 function tier(r){return !r?'Unranked cap':r<=10?'Large cap':r<=50?'Mid cap':r<=200?'Small cap':'Micro cap'}
 function metaLine(c){return `#${c.rank} by volume · ${tier(c.mcRank)}${c.mcRank?' (mcap #'+c.mcRank+')':''}`}
-const parseK=rows=>rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));
+const parseK=rows=>rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5],tb:r[9]!=null?+r[9]:null}));
 
 /* ============================== universe & history ============================== */
 const STABLE=new Set('USDT USDC DAI FDUSD USDE USDS PYUSD TUSD USDD FRAX USD0 RLUSD USD1 USDX EURC USDG USDTB GHO LUSD BUIDL SUSDE SUSDS USDF USYC BSC-USD USDAI USDB'.split(' '));
@@ -337,10 +330,10 @@ async function loadUniverse(){
     const base=x.symbol.replace(/USDT$/,'').replace(/^1000000|^1000|^1M/,'');const c=bySym[base];
     list.push({sym:x.symbol,base,name:c?c.name:base,rank:i+1,mcRank:c?c.market_cap_rank:null,mult:/^1000000|^1M/.test(x.symbol)?1e6:/^1000/.test(x.symbol)?1000:1,tick:perps[x.symbol].tick,
       chg24:+x.priceChangePercent,qv24:+x.quoteVolume,
-      fund:c?{mcap:c.market_cap,fdv:c.fully_diluted_valuation,circ:c.circulating_supply,total:c.total_supply,max:c.max_supply,vol:c.total_volume,ath:c.ath_change_percentage}:null});
+      fund:c?{mcap:c.market_cap,fdv:c.fully_diluted_valuation,circ:c.circulating_supply,total:c.total_supply,max:c.max_supply,vol:c.total_volume,ath:c.ath_change_percentage,p7:c.price_change_percentage_7d_in_currency}:null});
   });
   META.source='Top 100 Binance USDT perpetuals by 24h trading volume';META.cg=!!cg;META.noFund=list.filter(c=>!c.fund).map(c=>c.base);
-  for(const c of list){S[c.sym]=Object.assign(c,{bars:[],h1:[],oi:[],ls:null,funding:null,mark:null,liq:[],chips:[],stat:{},usedNews:new Set(),miniTf:'1D'})}
+  for(const c of list){S[c.sym]=Object.assign(c,{bars:[],h1:[],oi:[],ls:null,funding:null,mark:null,liq:[],chips:[],stat:{},miniTf:'1D'})}
   LIST=list;
 }
 const META={source:'',cg:false,noFund:[]};
@@ -348,10 +341,11 @@ const META={source:'',cg:false,noFund:[]};
 async function loadHistory(){
   let done=0;const n=LIST.length;
   await pool(LIST,6,async c=>{
-    const [k5,k1]=await Promise.all([
+    const [k5,k1,kd]=await Promise.all([
       getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=5m&limit=320`),
-      getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1h&limit=180`)]);
-    c.bars=parseK(k5);c.h1=parseK(k1);if(c.bars.length)c.last=c.bars[c.bars.length-1].c;
+      getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1h&limit=180`),
+      getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1d&limit=400`).catch(()=>[])]);
+    c.bars=parseK(k5);c.h1=parseK(k1);c.d1=parseK(kd);if(c.bars.length)c.last=c.bars[c.bars.length-1].c;
     done++;setStatus(`Loading price history ${done}/${n}…`,done/n);
   });
   try{
@@ -366,73 +360,117 @@ async function refreshDerivs(){
   await pool(LIST,4,async c=>{
     try{const o=await getJSON(`${FAPI}/futures/data/openInterestHist?symbol=${c.sym}&period=5m&limit=30`,1);c.oi=o.map(x=>({t:+x.timestamp,v:+x.sumOpenInterest,usd:+x.sumOpenInterestValue}))}catch(e){}
     try{const l=await getJSON(`${FAPI}/futures/data/globalLongShortAccountRatio?symbol=${c.sym}&period=5m&limit=1`,1);if(l&&l[0])c.ls=+l[0].longShortRatio}catch(e){}
+    try{const l=await getJSON(`${FAPI}/futures/data/topLongShortPositionRatio?symbol=${c.sym}&period=5m&limit=1`,1);if(l&&l[0])c.top=+l[0].longShortRatio}catch(e){}
     if(booted){computeChips(c);checkOI(c)}
   });
   if(booted)scheduleRender();
 }
 
-/* ============================== news ============================== */
-const BULLW=/\b(etf approv\w*|approv(al|es|ed)|lists?|listing|to list|partner(s|ship)?|integrat\w*|mainnet|upgrade|buyback|burns?|acquires?|adopt\w*|record high|all-time high|ath|inflows?|surges?|rall(y|ies|ied)|soars?|jumps?|bullish|breaks? out|treasury|reserve)\b/i;
-const BEARW=/\b(hack(ed|s)?|exploit(ed)?|breach|delist\w*|lawsuit|sues?|sued|charged|bans?|banned|outflows?|plunges?|crash(es|ed)?|dumps?|liquidat\w*|bearish|unlocks?|investigat\w*|fraud|halts?|outage|downgrade|sell-?off|slumps?|tumbles?|sinks?|drains?)\b/i;
-const AMBIG=new Set(['ONE','NEAR','SUN','GAS','TON','POL','S','SAFE','ACT','MOVE','ME','PEOPLE','JUP','TAO','IP','W','ENA']);
-let newsOk=null;
-async function loadNews(){
-  try{
-    const r=await getJSON(NEWS_URL,1);
-    const arr=(r&&r.Data)||[];
-    NEWS=arr.slice(0,80).map(n=>{const txt=n.title||'';const b=(txt.match(new RegExp(BULLW.source,'gi'))||[]).length,s=(txt.match(new RegExp(BEARW.source,'gi'))||[]).length;
-      return {id:String(n.id||n.guid||n.url),title:txt,url:/^https:\/\//.test(n.url||'')?n.url:'',src:(n.source_info&&n.source_info.name)||n.source||'',t:(+n.published_on||0)*1000,cats:String(n.categories||'').toUpperCase().split('|'),tone:b>s?1:s>b?-1:0}});
-    newsOk=true;
-    for(const c of LIST){c.news=matchNews(c);computeChips(c)}
-    scheduleRender();
-  }catch(e){newsOk=false}
-}
-function matchNews(c){
-  const nm=(c.name||'').toLowerCase(), base=c.base;
-  const reT=base.length>=3&&!AMBIG.has(base)?new RegExp('(^|[^A-Za-z])\\$?'+base.replace(/[^A-Z0-9]/g,'')+'([^A-Za-z]|$)'):null;
-  const reN=nm.length>=4?new RegExp('\\b'+nm.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i'):null;
-  return NEWS.filter(n=>(n.cats.includes(base)&&!AMBIG.has(base))||(reN&&reN.test(n.title))||(reT&&reT.test(n.title))).sort((a,b)=>b.t-a.t);
-}
+/* ============================== parameters ============================== */
+// Every context parameter. w = confidence points it adds when it agrees with a trade's direction (or removes when it disagrees).
+const PARAMS=[
+  {id:'h52',g:'tech',w:12,name:'52-week high / low',rule:'Price above the prior 52-week high (strong bullish) or within 3% of it (bullish). Below the 52-week low or within 3% of it is bearish.',why:'Traders watch these levels, and breaks set off clusters of stop orders.'},
+  {id:'d30',g:'tech',w:6,name:'30-day high / low',rule:'Above the prior 30-day high, or within 2% of it, is bullish. Below the 30-day low, or within 2% of it, is bearish.',why:'The monthly range is the most-watched short-term range.'},
+  {id:'pdh',g:'tech',w:4,name:"Yesterday's high / low",rule:"Price above yesterday's high is bullish; below yesterday's low is bearish.",why:'Day traders use the prior day range as support and resistance.'},
+  {id:'tr4h',g:'tech',w:8,name:'4-hour trend',rule:'Price above a rising 20-period average on the 4h chart is an uptrend; below a falling one is a downtrend.',why:'Trading with the bigger trend raises the hit rate of every trigger.'},
+  {id:'tr1h',g:'tech',w:8,name:'1-hour trend',rule:'Price above the 20 EMA and the 20 EMA above the 50 EMA on the 1h chart is an uptrend; the reverse is a downtrend.',why:'The trend one level above the 5m trigger chart.'},
+  {id:'ma200',g:'tech',w:5,name:'200-day average',rule:'Price above the 200-day moving average is bullish; below it is bearish.',why:'The classic line between a long-term uptrend and downtrend.'},
+  {id:'cross',g:'tech',w:4,name:'Golden / death cross',rule:'50-day average above the 200-day average (golden cross) is bullish; below it (death cross) is bearish.',why:'Shows which way the medium-term trend points.'},
+  {id:'rsi',g:'tech',w:6,name:'RSI overbought / oversold (1h)',rule:'1h RSI above 70 is overbought (bearish for new longs); below 30 is oversold (bullish for new shorts to avoid).',why:'Stretched moves often pause or snap back.'},
+  {id:'rsbtc',g:'tech',w:5,name:'Strength vs Bitcoin (24h)',rule:'Beating BTC by more than 3% over 24h is bullish; trailing it by more than 3% is bearish.',why:'Strong coins tend to stay strong intraday, weak ones stay weak.'},
+  {id:'taker',g:'tech',w:6,name:'Buyers vs sellers (taker flow)',rule:'Over the last hour, more than 56% of volume from aggressive buyers is bullish; less than 44% is bearish.',why:'Shows who is actually hitting the market, buyers or sellers.'},
+  {id:'vol',g:'tech',w:4,name:'Volume surge',rule:'Last 5m candle at 2x or more of average volume, in the direction of that candle.',why:'Volume confirms that a move has real participation.'},
+  {id:'vwap',g:'tech',w:3,name:"Today's VWAP",rule:"Price clearly above today's volume-weighted average price is bullish; below it is bearish.",why:'The main intraday reference for large traders.'},
+  {id:'sqz',g:'tech',w:0,name:'Volatility squeeze',rule:'Bollinger Band width in its lowest 10% of 100 candles.',why:'A big move is likely, but not its direction, so it adds no points.'},
+  {id:'lsr',g:'pos',w:5,name:'Retail long/short ratio',rule:'Above 2.5 (most accounts long) is bearish; below 0.8 (most accounts short) is bullish.',why:'When the crowd leans one way, the market often goes the other.'},
+  {id:'top',g:'pos',w:6,name:'Top traders long/short',rule:"Binance's largest traders holding 1.5x more longs than shorts is bullish; below 0.7 is bearish.",why:'Big accounts tend to be better informed than the crowd.'},
+  {id:'fund',g:'pos',w:6,name:'Funding rate',rule:'Funding of +0.05% or more (longs crowded) is bearish; -0.03% or less (shorts crowded) is bullish.',why:'Crowded leveraged positions unwind fast.'},
+  {id:'oi',g:'pos',w:6,name:'Open interest change (1h)',rule:'Open interest up 5% or more in an hour, in the direction price is moving.',why:'New money entering confirms the move.'},
+  {id:'liq',g:'pos',w:0,name:'Liquidations',rule:'Large forced liquidations in the last 15 minutes.',why:'Flushes overshoot and often reverse. Shown for context, no points.'},
+  {id:'ath',g:'fund',w:4,name:'Distance from all-time high',rule:'Within 10% of the all-time high is bullish (little overhead supply).',why:'Fewer holders waiting to sell at break-even.'},
+  {id:'perf7',g:'fund',w:3,name:'7-day performance',rule:'Up 15% or more this week is bullish momentum; down 15% or more is bearish.',why:'Weekly momentum tends to persist into the next days.'},
+  {id:'float',g:'fund',w:3,name:'Circulating supply',rule:'Less than 50% of total supply circulating is bearish (unlock risk).',why:'Future token unlocks add selling pressure.'},
+  {id:'fdv',g:'fund',w:3,name:'Fully diluted value vs market cap',rule:'Fully diluted value 3x or more of market cap is bearish.',why:'A large amount of supply is still to come.'},
+  {id:'turn',g:'fund',w:0,name:'Turnover',rule:'24h volume above 30% of market cap.',why:'Heavy activity means big swings. Shown for context, no points.'},
+  {id:'fng',g:'mkt',w:5,name:'Fear & Greed index',rule:'Extreme fear (25 or below) is bullish; extreme greed (75 or above) is bearish.',why:'Market-wide sentiment extremes tend to reverse.'},
+  {id:'btc',g:'mkt',w:6,name:'Bitcoin trend (for altcoins)',rule:'BTC in a 1h uptrend is bullish for altcoins; a 1h downtrend is bearish.',why:'Most altcoins follow Bitcoin intraday.'}
+];
+const PW={};PARAMS.forEach(p=>PW[p.id]=p);
+let FNG=null;
+async function loadFng(){try{const r=await getJSON('https://api.alternative.me/fng/?limit=1',1);const d=r&&r.data&&r.data[0];if(d)FNG={v:+d.value,label:d.value_classification}}catch(e){}}
+function closedBefore(arr,ms,t){let j=arr.length-1;while(j>=0&&arr[j].t+ms>t)j--;return j}
+function sma(a,n,j){if(j+1<n)return NaN;let s=0;for(let k=j-n+1;k<=j;k++)s+=a[k];return s/n}
 
-/* ============================== chips (context) ============================== */
-function computeChips(c){
-  const b=c.bars;if(b.length<60)return;
-  const X=c._X||(c._X=series(b));const i=b.length-1, k=b[i];
-  const out=[];const add=(g,tone,label,detail)=>out.push({g,tone,label,detail});
-  // technicals (use last closed bar for volume/RSI, live price for levels)
-  const ic=i-1; const vr=b[ic].v/X.vavg[ic]; const rsi=X.rsi[ic]; const atr=X.atr[ic];
-  const look=Math.min(288,b.length-2);let hh=-Infinity,ll=Infinity;for(let j=i-look;j<i-1;j++){if(b[j].h>hh)hh=b[j].h;if(b[j].l<ll)ll=b[j].l}
-  if(k.c>hh)add('tech',1,'24h high breakout',`Price ${P(c,k.c)} is above the prior 24-hour high of ${P(c,hh)}.`);
-  else if(k.c<ll)add('tech',-1,'24h low breakdown',`Price ${P(c,k.c)} is below the prior 24-hour low of ${P(c,ll)}.`);
-  else if(hh-k.c<atr*0.8)add('tech',1,'Near 24h high',`Within ${(100*(hh-k.c)/k.c).toFixed(2)}% of the 24-hour high ${P(c,hh)}.`);
-  else if(k.c-ll<atr*0.8)add('tech',-1,'Near 24h low',`Within ${(100*(k.c-ll)/k.c).toFixed(2)}% of the 24-hour low ${P(c,ll)}.`);
-  if(rsi>=70)add('tech',-1,`RSI at ${rsi.toFixed(1)}: Overbought`,'5m RSI(14) above 70. Momentum is stretched, so chasing longs is risky.');
-  else if(rsi<=30)add('tech',1,`RSI at ${rsi.toFixed(1)}: Oversold`,'5m RSI(14) below 30. Selling is stretched and a bounce is more likely.');
-  if(vr>=2)add('tech',b[ic].c>=b[ic].o?1:-1,'High trading volume',`Last 5m candle traded ${vr.toFixed(1)}x the 20-candle average volume.`);
-  const w=X.bbW.slice(Math.max(0,ic-100),ic);if(X.bbW[ic]<=pctile(w,0.1))add('tech',0,'Volatility squeeze','Bollinger Band width is in its lowest 10% of the last 100 candles. A sharp move often follows.');
-  const tr=htf(c,Date.now());if(tr===1)add('tech',1,'1h uptrend','On the 1h chart price is above the 20 EMA and the 20 EMA is above the 50 EMA.');else if(tr===-1)add('tech',-1,'1h downtrend','On the 1h chart price is below the 20 EMA and the 20 EMA is below the 50 EMA.');
-  if(!isNaN(X.vwap[i])&&X.dayN[i]>=12){const d=(k.c-X.vwap[i])/X.vwap[i]*100;if(Math.abs(d)>=0.15)add('tech',d>0?1:-1,d>0?'Above VWAP':'Below VWAP',`Price is ${Math.abs(d).toFixed(2)}% ${d>0?'above':'below'} today's VWAP of ${P(c,X.vwap[i])}.`)}
-  // derivatives
-  if(c.funding!=null){const f=c.funding*100;if(f>=0.05)add('deriv',-1,`Funding ${pct(f,3)}: longs crowded`,'Longs pay a high funding rate. Crowded longs can unwind quickly.');else if(f<=-0.03)add('deriv',1,`Funding ${pct(f,3)}: shorts crowded`,'Shorts are paying longs. A short squeeze becomes more likely on any pop.')}
-  if(c.oi.length>=13){const o=c.oi,a=o[o.length-13].v,z=o[o.length-1].v,ch=(z/a-1)*100;const pa=b[Math.max(0,i-12)].c,pc=(k.c/pa-1)*100;
-    if(ch>=5)add('deriv',pc>=0?1:-1,`Open interest ${pct(ch,1)} in 1h`,`New positions are opening while price moved ${pct(pc)}. Fresh money is behind the move.`);
-    else if(ch<=-5)add('deriv',0,`Open interest ${pct(ch,1)} in 1h`,'Positions are closing. Moves driven by closing tend to fade.')}
-  const lq=liqSum(c,15*60000);const thr=liqThr(c);
-  if(lq.long>=thr)add('deriv',0,`Long liquidations ${usd(lq.long)} (15m)`,'Forced selling from liquidated longs. These flushes often overshoot and bounce.');
-  if(lq.short>=thr)add('deriv',0,`Short liquidations ${usd(lq.short)} (15m)`,'Forced buying from liquidated shorts. These squeezes often overshoot and pull back.');
-  if(c.ls!=null){if(c.ls>=2.5)add('deriv',-1,`Long/short ratio ${c.ls.toFixed(2)}`,'Most Binance accounts are long. Crowded retail positioning is a contrarian warning.');else if(c.ls<=0.8)add('deriv',1,`Long/short ratio ${c.ls.toFixed(2)}`,'Most Binance accounts are short. Crowded retail shorts are a contrarian bullish sign.')}
-  // fundamentals
-  const F=c.fund;if(F){
-    const sup=F.max||F.total;if(F.circ&&sup&&F.circ/sup<0.5)add('fund',-1,`${Math.round(100*F.circ/sup)}% of supply circulating`,'Less than half the supply is in circulation. Token unlocks can add selling pressure.');
-    if(F.fdv&&F.mcap&&F.fdv/F.mcap>=3)add('fund',-1,`FDV ${(F.fdv/F.mcap).toFixed(1)}x market cap`,'Fully diluted value is far above market cap, so future supply is large.');
-    const turn=(c.qv24||F.vol)/F.mcap;if(F.mcap&&turn>=0.3)add('fund',0,`Turnover ${Math.round(turn*100)}% of market cap`,'Very high trading activity relative to size. Expect large intraday swings.');
-    if(F.ath!=null){if(F.ath>=-10)add('fund',1,`${Math.abs(F.ath).toFixed(1)}% from all-time high`,'Trading near its all-time high, where there is little overhead supply.');else if(F.ath<=-85)add('fund',0,`${Math.abs(F.ath).toFixed(0)}% below all-time high`,'Deep below its peak. Rallies often meet sellers from earlier buyers.')}
+// Context parameters for coin c at 5m bar i. live=true adds positioning, fundamentals and market data (known only for "now").
+function context(c,X,i,live){
+  const b=c.bars;if(i<60)return [];
+  const k=b[i],t=k.t+M5,p=k.c,out=[];
+  const add=(id,tone,label,detail)=>out.push({id,g:PW[id].g,w:PW[id].w,tone,label,detail});
+  const ic=live?i-1:i;
+  // daily levels
+  const d=c.d1||[];const jd=closedBefore(d,D1,t);
+  if(jd>=30){
+    let h=-Infinity,l=Infinity;for(let j=Math.max(0,jd-364);j<=jd;j++){h=Math.max(h,d[j].h);l=Math.min(l,d[j].l)}
+    const full=jd>=200,yr=full?'52-week':`${jd+1}-day`;
+    if(p>h)add('h52',1,`Above ${yr} high`,`Price ${P(c,p)} broke the ${yr} high of ${P(c,h)}.`);
+    else if(p>=h*0.97)add('h52',1,`Near ${yr} high`,`Within ${(100*(h-p)/p).toFixed(1)}% of the ${yr} high of ${P(c,h)}.`);
+    else if(p<l)add('h52',-1,`Below ${yr} low`,`Price ${P(c,p)} broke the ${yr} low of ${P(c,l)}.`);
+    else if(p<=l*1.03)add('h52',-1,`Near ${yr} low`,`Within ${(100*(p-l)/p).toFixed(1)}% of the ${yr} low of ${P(c,l)}.`);
+    let h3=-Infinity,l3=Infinity;for(let j=jd-29;j<=jd;j++){h3=Math.max(h3,d[j].h);l3=Math.min(l3,d[j].l)}
+    if(!out.some(x=>x.id==='h52'&&x.tone>0)){if(p>h3)add('d30',1,'New 30-day high',`Above the 30-day high of ${P(c,h3)}.`);else if(p>=h3*0.98)add('d30',1,'Near 30-day high',`Within ${(100*(h3-p)/p).toFixed(1)}% of the 30-day high of ${P(c,h3)}.`)}
+    if(!out.some(x=>x.id==='h52'&&x.tone<0)){if(p<l3)add('d30',-1,'New 30-day low',`Below the 30-day low of ${P(c,l3)}.`);else if(p<=l3*1.02)add('d30',-1,'Near 30-day low',`Within ${(100*(p-l3)/p).toFixed(1)}% of the 30-day low of ${P(c,l3)}.`)}
+    const y=d[jd];if(p>y.h)add('pdh',1,"Above yesterday's high",`Yesterday's high was ${P(c,y.h)}.`);else if(p<y.l)add('pdh',-1,"Below yesterday's low",`Yesterday's low was ${P(c,y.l)}.`);
+    const dc=d.slice(0,jd+1).map(x=>x.c);
+    if(jd>=199){const m200=sma(dc,200,jd),m50=sma(dc,50,jd);
+      add('ma200',p>m200?1:-1,p>m200?'Above 200-day average':'Below 200-day average',`The 200-day average is ${P(c,m200)}; price is ${pct(100*(p/m200-1),1)} from it.`);
+      add('cross',m50>m200?1:-1,m50>m200?'Golden cross':'Death cross',`The 50-day average (${P(c,m50)}) is ${m50>m200?'above':'below'} the 200-day average (${P(c,m200)}).`)}
   }
-  // news
-  const nn=(c.news||[]).filter(n=>Date.now()-n.t<12*H1);
-  if(nn.length){const n=nn[0];add('news',n.tone,n.tone>0?'Bullish headline':n.tone<0?'Bearish headline':'In the news',`${n.title} (${n.src}, ${ago(n.t)})`)}
-  c.chips=out;
+  // 1h and 4h trend, 1h RSI
+  const h=c.h1||[];const jh=closedBefore(h,H1,t);
+  if(jh>=20){
+    const cl=h.slice(0,jh+1).map(x=>x.c);cl.push(p);const r=rsiS(cl,14);const rv=r[r.length-1];
+    if(rv>=70)add('rsi',-1,`RSI ${rv.toFixed(0)}: Overbought`,'1h RSI(14) above 70. The move is stretched, so new longs are risky.');
+    else if(rv<=30)add('rsi',1,`RSI ${rv.toFixed(0)}: Oversold`,'1h RSI(14) below 30. Selling is stretched, so new shorts are risky.');
+    const t1=htf(c,t);if(t1===1)add('tr1h',1,'1h uptrend','On the 1h chart price is above the 20 EMA, which is above the 50 EMA.');else if(t1===-1)add('tr1h',-1,'1h downtrend','On the 1h chart price is below the 20 EMA, which is below the 50 EMA.');
+    const q=[];for(let j=0;j<=jh;j++){const bk=Math.floor(h[j].t/(4*H1));if(q.length&&q[q.length-1].k===bk)q[q.length-1].c=h[j].c;else q.push({k:bk,c:h[j].c})}
+    if(q.length>=24){const e=emaS(q.map(x=>x.c),20),n=e.length-1;
+      if(p>e[n]&&e[n]>e[n-3])add('tr4h',1,'4h uptrend',`Price is above a rising 20-period average on the 4h chart (${P(c,e[n])}).`);
+      else if(p<e[n]&&e[n]<e[n-3])add('tr4h',-1,'4h downtrend',`Price is below a falling 20-period average on the 4h chart (${P(c,e[n])}).`)}
+  }
+  // vs BTC over 24h
+  const B=S['BTCUSDT'];
+  if(B&&c.sym!=='BTCUSDT'&&i>=288){const bi=B.bars.findIndex(x=>x.t===k.t);
+    if(bi>=288){const mine=(p/b[i-288].c-1)*100,btc=(B.bars[bi].c/B.bars[bi-288].c-1)*100,dlt=mine-btc;
+      if(dlt>=3)add('rsbtc',1,`Beating BTC by ${dlt.toFixed(1)}%`,`24h: ${c.base} ${pct(mine,1)} vs BTC ${pct(btc,1)}.`);else if(dlt<=-3)add('rsbtc',-1,`Trailing BTC by ${(-dlt).toFixed(1)}%`,`24h: ${c.base} ${pct(mine,1)} vs BTC ${pct(btc,1)}.`)}}
+  // taker flow, last hour of closed candles
+  {let tb=0,tv=0;for(let j=Math.max(0,ic-11);j<=ic;j++){tb+=b[j].tb||0;tv+=b[j].v}
+    if(tv>0&&b[ic].tb!=null){const sh=tb/tv;if(sh>=0.56)add('taker',1,`Buyers in control (${Math.round(sh*100)}%)`,`${Math.round(sh*100)}% of the last hour's volume came from aggressive buyers.`);else if(sh<=0.44)add('taker',-1,`Sellers in control (${Math.round((1-sh)*100)}%)`,`${Math.round((1-sh)*100)}% of the last hour's volume came from aggressive sellers.`)}}
+  const vr=b[ic].v/X.vavg[ic];if(vr>=2)add('vol',b[ic].c>=b[ic].o?1:-1,`Volume ${vr.toFixed(1)}x average`,`The last 5m candle traded ${vr.toFixed(1)}x the 20-candle average and closed ${b[ic].c>=b[ic].o?'up':'down'}.`);
+  if(X.dayN[i]>=12){const dv=(p-X.vwap[i])/X.vwap[i]*100;if(Math.abs(dv)>=0.3)add('vwap',dv>0?1:-1,dv>0?'Above VWAP':'Below VWAP',`Price is ${Math.abs(dv).toFixed(2)}% ${dv>0?'above':'below'} today's VWAP of ${P(c,X.vwap[i])}.`)}
+  const w=X.bbW.slice(Math.max(0,ic-100),ic);if(X.bbW[ic]<=pctile(w,0.1))add('sqz',0,'Volatility squeeze','Bollinger Band width is in its lowest 10% of the last 100 candles. A sharp move often follows.');
+  if(live){
+    if(c.ls!=null){if(c.ls>=2.5)add('lsr',-1,`Retail long/short ${c.ls.toFixed(2)}`,'Most Binance accounts are long. A crowded retail long is a contrarian warning.');else if(c.ls<=0.8)add('lsr',1,`Retail long/short ${c.ls.toFixed(2)}`,'Most Binance accounts are short. A crowded retail short is a contrarian bullish sign.')}
+    if(c.top!=null){if(c.top>=1.5)add('top',1,`Top traders long ${c.top.toFixed(2)}x`,"Binance's largest traders hold more longs than shorts.");else if(c.top<=0.7)add('top',-1,`Top traders short (${c.top.toFixed(2)})`,"Binance's largest traders hold more shorts than longs.")}
+    if(c.funding!=null){const f=c.funding*100;if(f>=0.05)add('fund',-1,`Funding ${pct(f,3)}: longs crowded`,'Longs pay a high funding rate. Crowded longs can unwind quickly.');else if(f<=-0.03)add('fund',1,`Funding ${pct(f,3)}: shorts crowded`,'Shorts pay longs. A short squeeze is more likely on any pop.')}
+    if(c.oi.length>=13){const o=c.oi,ch=(o[o.length-1].v/o[o.length-13].v-1)*100,pc=(p/b[Math.max(0,i-12)].c-1)*100;
+      if(ch>=5)add('oi',pc>=0?1:-1,`Open interest ${pct(ch,1)} (1h)`,`New positions are opening while price moved ${pct(pc)}. Fresh money is behind the move.`);
+      else if(ch<=-5)add('oi',0,`Open interest ${pct(ch,1)} (1h)`,'Positions are closing. Moves driven by closing tend to fade.')}
+    const lq=liqSum(c,15*60000),thr=liqThr(c);
+    if(lq.long>=thr)add('liq',0,`Long liquidations ${usd(lq.long)}`,'Forced selling from liquidated longs in the last 15 minutes. Flushes often overshoot and bounce.');
+    if(lq.short>=thr)add('liq',0,`Short liquidations ${usd(lq.short)}`,'Forced buying from liquidated shorts in the last 15 minutes. Squeezes often overshoot and pull back.');
+    const F=c.fund;if(F){
+      if(F.ath!=null&&F.ath>=-10)add('ath',1,`${Math.abs(F.ath).toFixed(1)}% from all-time high`,'Trading near its all-time high, where few holders are waiting to sell.');
+      if(F.p7!=null){if(F.p7>=15)add('perf7',1,`Up ${F.p7.toFixed(0)}% this week`,'Strong weekly momentum.');else if(F.p7<=-15)add('perf7',-1,`Down ${Math.abs(F.p7).toFixed(0)}% this week`,'Weak weekly momentum.')}
+      const sup=F.max||F.total;if(F.circ&&sup&&F.circ/sup<0.5)add('float',-1,`Only ${Math.round(100*F.circ/sup)}% of supply circulating`,'Less than half the supply is in circulation. Token unlocks can add selling pressure.');
+      if(F.fdv&&F.mcap&&F.fdv/F.mcap>=3)add('fdv',-1,`FDV ${(F.fdv/F.mcap).toFixed(1)}x market cap`,'A large share of supply is still to be released.');
+      const turn=(c.qv24||F.vol)/F.mcap;if(F.mcap&&turn>=0.3)add('turn',0,`Turnover ${Math.round(turn*100)}% of market cap`,'Very heavy trading for its size. Expect big intraday swings.');
+    }
+    if(FNG){if(FNG.v<=25)add('fng',1,`Extreme fear (${FNG.v})`,'The Fear & Greed index shows extreme fear. Market-wide panic tends to reverse.');else if(FNG.v>=75)add('fng',-1,`Extreme greed (${FNG.v})`,'The Fear & Greed index shows extreme greed. Market-wide euphoria tends to reverse.')}
+  }
+  if(B&&c.sym!=='BTCUSDT'){const bt=htf(B,t);if(bt===1)add('btc',1,'Bitcoin trending up','BTC is in a 1h uptrend, which tends to lift altcoins.');else if(bt===-1)add('btc',-1,'Bitcoin trending down','BTC is in a 1h downtrend, which tends to drag altcoins.')}
+  return out;
 }
+function computeChips(c){const b=c.bars;if(b.length<60)return;const X=c._X||(c._X=series(b));c.chips=context(c,X,b.length-1,true)}
 function liqSum(c,win){const now=Date.now();let L=0,Sh=0;c.liq=c.liq.filter(x=>now-x.t<30*60000);for(const x of c.liq)if(now-x.t<win){x.side==='SELL'?L+=x.usd:Sh+=x.usd}return {long:L,short:Sh}}
 function liqThr(c){return c.rank<=10?1.5e6:c.rank<=30?4e5:1.2e5}
 
@@ -465,9 +503,6 @@ function evalBar(c,X,i,live){
       if(lq.long>=thr&&lq.long>2*lq.short&&k.c>k.o&&k.c>p.c&&hi-lo>=1.5*atr)out.push({key:'liq',dir:1,why:`${usd(lq.long)} of longs were force-liquidated in 15 minutes and price fell ${(100*(hi-lo)/hi).toFixed(2)}%. This candle closed back up, so the flush looks done and a bounce is likely.`});
       else if(lq.short>=thr&&lq.short>2*lq.long&&k.c<k.o&&k.c<p.c&&hi-lo>=1.5*atr)out.push({key:'liq',dir:-1,why:`${usd(lq.short)} of shorts were force-liquidated in 15 minutes and price rose ${(100*(hi-lo)/lo).toFixed(2)}%. This candle closed back down, so the squeeze looks done and a pullback is likely.`});
     }
-    if(CFG.trig.news&&c.news){for(const n of c.news){if(n.tone===0||c.usedNews.has(n.id)||Date.now()-n.t>60*60000)continue;
-      const j=b.findIndex(x=>x.t+M5>n.t);if(j<1)continue;const base=b[j-1].c,mv=k.c-base;
-      if(Math.sign(mv)===n.tone&&Math.abs(mv)>=atr&&vr>=1.5){c.usedNews.add(n.id);out.push({key:'news',dir:n.tone,why:`Headline "${n.title}" (${n.src}) was published ${ago(n.t)}. Price has moved ${pct(100*mv/base)} the same way on rising volume, so the market is reacting to it.`});break}}}
   }
   return out;
 }
@@ -481,14 +516,17 @@ function checkOI(c){
   }
 }
 function confScore(c,X,i,dir,trigs,ctx){
-  let s=45+12*(trigs.length-1);const parts=[];
-  const t=htf(c,c.bars[i].t+M5);if(t===dir){s+=15;parts.push(['b','1h trend agrees'])}else if(t===-dir){s-=15;parts.push(['s','Against the 1h trend'])}else parts.push(['n','1h trend is flat']);
-  const vr=c.bars[i].v/X.vavg[i];if(vr>=5){s+=5;parts.push(['b',`Very high volume (${vr.toFixed(1)}x)`])}
-  if(c.funding!=null&&ctx.live){const f=c.funding*100;if(dir===1&&f<0||dir===-1&&f>0.03){s+=5;parts.push(['b','Funding favours this side'])}else if(dir===1&&f>0.06||dir===-1&&f<-0.03){s-=8;parts.push(['s','Funding already crowded this way'])}}
-  if(c.rank<=20){s+=5;parts.push(['b','Deep liquidity (top 20 by volume)'])}else if(c.rank>50){s-=5;parts.push(['s','Thinner liquidity (volume rank 51 to 100)'])}
-  if(ctx.obi!=null){if(dir===1&&ctx.obi>=1.3||dir===-1&&ctx.obi<=0.77){s+=10;parts.push(['b',`Order book supports it (bids/asks ${ctx.obi.toFixed(2)})`])}else if(dir===1&&ctx.obi<=0.77||dir===-1&&ctx.obi>=1.3){s-=10;parts.push(['s',`Order book leans against it (bids/asks ${ctx.obi.toFixed(2)})`])}}
-  return {score:clamp(Math.round(s),5,95),parts};
+  let s=40+10*(trigs.length-1);const parts=[];
+  const chips=ctx.chips||[];let sum=0,agree=0,against=0;
+  for(const x of chips){if(!x.w||!x.tone)continue;const v=x.w*x.tone*dir;sum+=v;v>0?agree++:against++;parts.push([v>0?'b':'s',`${x.label} (${v>0?'+':''}${v})`])}
+  parts.sort((a,b)=>(a[0]===b[0]?0:a[0]==='b'?-1:1));
+  s+=clamp(sum,-35,40);
+  if(c.rank<=20){s+=5;parts.push(['b','Deep liquidity, top 20 by volume (+5)'])}else if(c.rank>50){s-=5;parts.push(['s','Thinner liquidity, volume rank 51 to 100 (−5)'])}
+  if(ctx.obi!=null){if(dir===1&&ctx.obi>=1.3||dir===-1&&ctx.obi<=0.77){s+=8;parts.push(['b',`Order book supports it, bids/asks ${ctx.obi.toFixed(2)} (+8)`])}else if(dir===1&&ctx.obi<=0.77||dir===-1&&ctx.obi>=1.3){s-=8;parts.push(['s',`Order book leans against it, bids/asks ${ctx.obi.toFixed(2)} (−8)`])}}
+  if(!parts.length)parts.push(['n','No parameters agree or disagree'])
+  return {score:clamp(Math.round(s),5,95),parts,agree,against};
 }
+function grade(x){return x>=75?'High':x>=60?'Medium':'Low'}
 let sigSeq=0;
 function makeSignal(c,X,i,trigs,replay,extra){
   if(!trigs.length)return null;
@@ -501,9 +539,9 @@ function makeSignal(c,X,i,trigs,replay,extra){
   const slDist=clamp(Math.max(1.5*atr,struct),atr,3*atr);
   const sl=entry-dir*slDist,tp1=entry+dir*1.5*slDist,tp2=entry+dir*3*slDist,slPct=slDist/entry;
   const cap=c.rank>50?CFG.maxLevSmall:CFG.maxLev;const lev=clamp(Math.floor((CFG.marginLoss/100)/slPct),1,cap);
-  const ctx=Object.assign({live:!replay,rsi:X.rsi[i],vr:k.v/X.vavg[i],funding:replay?null:c.funding},extra||{});
+  const ctx=Object.assign({live:!replay,rsi:X.rsi[i],vr:k.v/X.vavg[i],funding:replay?null:c.funding,chips:context(c,X,i,!replay)},extra||{});
   const cs=confScore(c,X,i,dir,trigs,ctx);
-  const sig={id:(replay?'r':'l')+(++sigSeq)+'-'+t,sym:c.sym,dir,t,entry,sl,curSL:sl,tp1,tp2,slDist,slPct,lev,conf:cs.score,parts:cs.parts,trigs,ctx,replay,status:'open',R:null,done:false,t1:false,endT:null};
+  const sig={id:(replay?'r':'l')+(++sigSeq)+'-'+t,sym:c.sym,dir,t,entry,sl,curSL:sl,tp1,tp2,slDist,slPct,lev,conf:cs.score,parts:cs.parts,agree:cs.agree,against:cs.against,trigs,ctx,replay,status:'open',R:null,done:false,t1:false,endT:null};
   SIGNALS.push(sig);
   if(!replay){onLiveSignal(c,sig)}
   return sig;
@@ -544,7 +582,7 @@ function beep(dir){try{audioCtx=audioCtx||new (window.AudioContext||window.webki
 async function onLiveSignal(c,sig){
   persist();
   const obi=await orderBook(c);
-  if(obi!=null){sig.ctx.obi=obi;const X=c._X||series(c.bars);const i=c.bars.findIndex(x=>x.t+M5===sig.t);if(i>0){const cs=confScore(c,X,i,sig.dir,sig.trigs,sig.ctx);sig.conf=cs.score;sig.parts=cs.parts}persist()}
+  if(obi!=null){sig.ctx.obi=obi;const X=c._X||series(c.bars);const i=c.bars.findIndex(x=>x.t+M5===sig.t);if(i>0){const cs=confScore(c,X,i,sig.dir,sig.trigs,sig.ctx);sig.conf=cs.score;sig.parts=cs.parts;sig.agree=cs.agree;sig.against=cs.against}persist()}
   scheduleRender();flashCard(c.sym);
   if(sig.conf>=CFG.minConf){
     const msg=`${sig.dir>0?'LONG':'SHORT'} ${c.base} · ${sig.trigs.map(t=>TRIG[t.key].name).join(' + ')} · confidence ${sig.conf}`;
@@ -574,7 +612,7 @@ function connect(){
 }
 function onKline(d){
   const k=d.k,c=S[d.s||k.s];if(!c||!c.bars.length)return;
-  const bar={t:+k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v};const b=c.bars,last=b[b.length-1];
+  const bar={t:+k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,tb:k.V!=null?+k.V:null};const b=c.bars,last=b[b.length-1];
   if(bar.t===last.t)b[b.length-1]=bar;else if(bar.t>last.t){b.push(bar);if(b.length>400)b.splice(0,b.length-400)}else return;
   c.last=bar.c;
   for(const s of SIGNALS)if(s.sym===c.sym&&!s.done&&bar.t>=s.t){const was=s.status;resolve(s,bar);if(s.status!==was){persist();if(s.done&&!s.replay&&CFG.alerts){}}}
@@ -583,8 +621,9 @@ function onKline(d){
     const tr=evalBar(c,X,i,true);if(tr.length)makeSignal(c,X,i,tr,false);
     computeChips(c);lastClose=Date.now();
     // add an empty forming bar so indexes stay consistent
-    b.push({t:bar.t+M5,o:bar.c,h:bar.c,l:bar.c,c:bar.c,v:0});
+    b.push({t:bar.t+M5,o:bar.c,h:bar.c,l:bar.c,c:bar.c,v:0,tb:0});
     if(bar.t%H1===H1-M5)refreshH1(c);
+    if(bar.t%D1===D1-M5)getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1d&limit=400`,1).then(r=>c.d1=parseK(r)).catch(()=>{});
   }
 }
 async function refreshH1(c){try{c.h1=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1h&limit=180`,1))}catch(e){}}
@@ -595,7 +634,7 @@ function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(
 function fatal(title,msg){const bn=$('#banner');bn.hidden=false;bn.className='banner err';bn.innerHTML=`<b>${esc(title)}</b>${esc(msg)}`;$('#dot').className='dot err';$('#statusText').textContent=title}
 function setLive(ok,msg){$('#dot').className='dot '+(ok?'live':'err');if(!ok&&msg)$('#statusText').textContent=msg}
 function statusTick(){if(!booted)return;const nxt=M5-(Date.now()%M5);const m=Math.floor(nxt/60000),s=Math.floor(nxt%60000/1000);
-  $('#statusText').textContent=(wsAlive?'Live':'Offline')+` · ${LIST.length} coins · next 5m close in ${m}:${String(s).padStart(2,'0')}`+(newsOk===false?' · news unavailable':'')}
+  $('#statusText').textContent=(wsAlive?'Live':'Offline')+` · ${LIST.length} coins · next 5m close in ${m}:${String(s).padStart(2,'0')}`+(FNG?` · Fear & Greed ${FNG.v} (${esc(FNG.label)})`:'')}
 let toastT;
 function toast(msg,onClick){const t=$('#toast');t.textContent=msg;t.hidden=false;t.onclick=()=>{t.hidden=true;onClick&&onClick()};clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,8000)}
 function flashCard(sym){const el=document.querySelector(`.card[data-sym="${sym}"]`);if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
@@ -604,7 +643,6 @@ let rq=false,lastSoft=0;
 function scheduleRender(soft){if(soft&&Date.now()-lastSoft<2500)return;if(rq)return;rq=true;requestAnimationFrame(()=>{rq=false;lastSoft=Date.now();render()})}
 
 const ICON_SPARK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/><path d="M5 15l.6 1.4L7 17l-1.4.6L5 19l-.6-1.4L3 17l1.4-.6z"/></svg>';
-const ICON_NEWS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="14" height="18" rx="2"/><path d="M18 8h2v10a3 3 0 0 1-3 3"/><path d="M8 7h6M8 11h6M8 15h4"/></svg>';
 const ICON_BM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
 
 function activeSig(sym){const a=SIGNALS.filter(s=>s.sym===sym);a.sort((x,y)=>y.t-x.t);return a.find(s=>!s.done)||a.find(s=>s.done&&Date.now()-(s.endT||s.t)<2*H1)||null}
@@ -621,16 +659,16 @@ function tradeBlock(c,s,compact){
   const st=STATUS[s.status];const cls=s.dir>0?'L':'S';
   const rTxt=s.R!=null?` · ${s.R>=0?'+':''}${s.R.toFixed(2)}R`:(s.status==='open'||s.status==='tp1')?` · now ${((c.last-s.entry)/s.slDist*s.dir).toFixed(2)}R`:'';
   return `<div class="trade ${cls}${s.done?' done':''}">
-    <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="mut" style="font-size:13px">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span class="conf">Confidence <b>${s.conf}</b></span></div>
+    <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="mut" style="font-size:13px">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span class="conf">${grade(s.conf)} · <b>${s.conf}</b></span></div>
     <div class="levels"><div class="ez"><span>Entry zone</span><b>${zoneTxt(c,s)}</b></div><div><span>Stop</span><b class="down">${P(c,s.sl)}</b></div><div><span>TP1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>TP2</span><b class="up">${P(c,s.tp2)}</b></div></div>
     ${(()=>{if(s.done)return '';if(s.status==='tp1')return `<div class="zn out">TP1 already hit. Too late to enter. If you hold it, the stop is now at entry.</div>`;const z=zoneState(c,s);if(z===0)return `<div class="zn in">● Price ${P(c,c.last)} is in the entry zone</div>`;if(z===1)return `<div class="zn out">Price ${P(c,c.last)} has run past the entry zone toward the target. Wait for a pullback into the zone or skip.</div>`;if(z===-1)return `<div class="zn out">Price ${P(c,c.last)} has moved past the entry zone toward the stop. The setup is weakening.</div>`;return ''})()}
     <div class="tfoot"><span class="st ${st[1]}">${st[0]}</span><span>${s.replay?'Replayed from history · ':''}${esc(ago(s.t))} · open ${openFor(s)}${rTxt}</span></div></div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
-  return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}"><span class="g">${esc(x.g==='tech'?'TECH':x.g==='deriv'?'DERIV':x.g==='fund'?'FUND':'NEWS')}</span>${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
+  return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}"><span class="g">${GTAG[x.g]}</span>${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
 
 function cardHtml(c){
-  const s=view==='signals'?openSig(c.sym):activeSig(c.sym);const ch=c.chg24;const n=(c.news||[])[0];const showNews=n&&Date.now()-n.t<24*H1;
+  const s=view==='signals'?openSig(c.sym):activeSig(c.sym);const ch=c.chg24;
   return `<article class="card" data-sym="${esc(c.sym)}" tabindex="0">
     <div class="ctop"><div class="cname"><h3>${esc(c.name)}</h3>
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
@@ -639,7 +677,6 @@ function cardHtml(c){
     <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
     <div class="tfrow">${['4H','1D','7D'].map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
     ${s?tradeBlock(c,s):''}
-    ${showNews?`<div class="news">${ICON_NEWS}<div><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><div class="when">${esc(clock(n.t))} · ${esc(n.src)}</div></div></div>`:''}
     <div class="sumline">${ICON_SPARK}${sumLine(c)}</div>
     ${c.chips.length?`<div class="chips">${chipsHtml(c,6)}</div>`:''}
   </article>`;
@@ -735,11 +772,11 @@ function renderAbout(){
   <p><b>Open interest surge (Derivatives).</b> OI up ${CFG.oiPct}% or more in 15 minutes with price moving 1% or more.</p>
   <p><b>Crowded extreme (Derivatives).</b> 5m RSI above ${CFG.rsiHi} with funding at least +0.03% and a red candle (short), or RSI below ${CFG.rsiLo} with funding at or below 0 and a green candle (long).</p>
   <p><b>Liquidation flush (Derivatives).</b> A burst of one-sided liquidations, a move of 1.5 ATR, then a reversal candle. Binance only streams a sample of liquidations, so totals are understated.</p>
-  <p><b>Breaking news move (News).</b> A bullish or bearish headline from the last hour, followed by a price move of at least 1 ATR the same way on rising volume.</p>
   <h4>Trade plan</h4><p>The entry zone runs from 0.3x the stop distance on the pullback side of the trigger close to 0.2x on the chase side.  The stop is the larger of 1.5 ATR(14, 5m) or just beyond the last three candles, capped at 3 ATR. TP1 is 1.5x the stop distance and TP2 is 3x. Leverage is the most that keeps a stop-out under ${CFG.marginLoss}% of margin, capped at ${CFG.maxLev}x (or ${CFG.maxLevSmall}x for coins ranked 51 to 100 by volume). Position size risks ${CFG.riskPct}% of your account. Trades close after 24 hours at the latest.</p>
-  <h4>Confidence</h4><p>Starts at 45. Extra triggers on the same candle add 12 each. The 1h trend adds or subtracts 15, the order book within 1% of price adds or subtracts 10, very high volume and favourable funding add 5, and liquidity rank adjusts by 5.</p>
-  <h4>Context chips</h4><p>Cards also show bullish, bearish and neutral context in four groups: Technicals, Derivatives and flows (funding, open interest, liquidations, long/short ratio), Fundamentals (circulating supply, FDV, turnover, distance from all-time high) and News (CryptoCompare headlines tagged by keywords). Chips inform the picture but do not open trades by themselves.</p>
-  <h4>Sources</h4><p>Prices, funding, open interest and liquidations from Binance USDT-M Futures public data. Market cap and supply from CoinGecko. Headlines from CryptoCompare. No account or API key is needed.</p>
+  <h4>Confidence</h4><p>Starts at 40. Each extra trigger on the same candle adds 10. Then the parameters below add or subtract their points (capped at +40 and −35 in total). The order book within 1% of price adds or subtracts 8, and liquidity rank adjusts by 5. 75 and above is High, 60 to 74 is Medium, below 60 is Low. Replayed trades only use the technical parameters, because the rest isn't available historically.</p>
+  <h4>Parameters and confidence points</h4><p>Each card shows these parameters as green (bullish), red (bearish) or grey (neutral) chips. When a trade fires, every parameter that agrees with its direction adds its points to confidence, and every one that disagrees subtracts them.</p>
+  ${Object.keys(GROUPS).map(g=>`<p><b>${GROUPS[g]}</b></p><div class="tablewrap" style="margin-bottom:12px"><table class="hist"><thead><tr><th>Parameter</th><th>Points</th><th>Rule</th></tr></thead><tbody>${PARAMS.filter(x=>x.g===g).map(x=>`<tr><td style="white-space:normal;min-width:130px"><b>${esc(x.name)}</b></td><td class="num">${x.w?'±'+x.w:'info'}</td><td style="white-space:normal;min-width:220px">${esc(x.rule)} <span class="mut">${esc(x.why)}</span></td></tr>`).join('')}</tbody></table></div>`).join('')}
+  <h4>Sources</h4><p>Prices, funding, open interest, long/short ratios and liquidations from Binance USDT-M Futures public data. Market cap and supply from CoinGecko. Fear & Greed from alternative.me. No account or API key is needed. ETF flows are not included because there is no free feed a web page can read.</p>
   <p class="mut">Not financial advice. These rules are a starting point to test, not a proven strategy.</p></div>`;
 }
 
@@ -752,7 +789,7 @@ function openSheet(sym,sigId){
   const sigs=SIGNALS.filter(s=>s.sym===sym).sort((a,b)=>b.t-a.t);
   sheetSig=sigId?SIGNALS.find(s=>s.id===sigId):activeSig(sym);
   const s=sheetSig;
-  const groups={tech:[],deriv:[],fund:[],news:[]};c.chips.forEach(x=>groups[x.g].push(x));
+  const groups={tech:[],pos:[],fund:[],mkt:[]};c.chips.forEach(x=>groups[x.g].push(x));
   let plan='';
   if(s){const riskAmt=CFG.account*CFG.riskPct/100,notional=riskAmt/s.slPct,margin=notional/s.lev,qty=notional/s.entry;
     plan=`<div class="sec"><h4>Suggested trade</h4>${tradeBlock(c,s)}
@@ -763,7 +800,7 @@ function openSheet(sym,sigId){
       <div><span>Margin at ${s.lev}x</span><b>${usd(margin)}</b><small>risks ${usd(riskAmt)} (${CFG.riskPct}%)</small></div>
     </div><p class="mut" style="font-size:12.5px;margin:8px 0 0">Enter anywhere in the zone ${zoneTxt(c,s)}. The stop and targets stay fixed, so TP1 reward to risk ranges from ${Math.min(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} to ${Math.max(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} across the zone. Sized for a ${usd(CFG.account)} account at the signal price ${P(c,s.entry)}. Close half at TP1 and move the stop to entry. Change account size in settings.</p></div>
     <div class="sec"><h4>Why it fired</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)} <span class="mut" style="font-weight:500">· ${esc(TRIG[t.key].group)}</span></b>${esc(t.why)}</div>`).join('')}</div></div>
-    <div class="sec"><h4>Confidence ${s.conf} / 100</h4><div class="group"><ul>${s.parts.map(p=>`<li><i class="${p[0]==='b'?'b':p[0]==='s'?'s':''}"></i>${esc(p[1])}</li>`).join('')}</ul></div></div>`}
+    <div class="sec"><h4>Confidence ${s.conf} / 100 · ${grade(s.conf)}${s.agree!=null?` · ${s.agree} agree, ${s.against} against`:''}</h4><div class="group"><ul>${s.parts.map(p=>`<li><i class="${p[0]==='b'?'b':p[0]==='s'?'s':''}"></i>${esc(p[1])}</li>`).join('')}</ul></div></div>`}
   else plan=`<div class="sec"><div class="banner">No trade signal on this coin right now. Context signals are below.</div></div>`;
   $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>${esc(c.name)} <span class="mut" style="font-size:14px">${esc(c.sym)}</span></h3>
      <div class="cprice"><span class="p num" id="shPrice">${P(c,c.last)}</span><span class="ch num ${c.chg24>=0?'up':'down'}">${pct(c.chg24)}</span><span class="lbl">24h</span></div>
@@ -772,8 +809,7 @@ function openSheet(sym,sigId){
    <div class="sbody">
      <div><div class="tfrow" style="margin-bottom:8px">${Object.keys(TFMS).map(t=>`<button class="pill" data-tf="${t}" aria-pressed="${t===sheetTf}">${t} <span class="ck">✓</span></button>`).join('')}</div><div id="chart"></div></div>
      ${plan}
-     <div class="sec"><h4>Signals by group</h4><div class="groups">${Object.keys(GROUPS).map(g=>`<div class="group"><h5>${GROUPS[g]}</h5>${groups[g].length?`<ul>${groups[g].map(x=>`<li><i class="${x.tone>0?'b':x.tone<0?'s':''}"></i><span><b>${esc(x.label)}.</b> <span class="mut">${esc(x.detail)}</span></span></li>`).join('')}</ul>`:`<span class="mut" style="font-size:13px">${g==='news'&&newsOk===false?'News feed unavailable right now.':'Nothing notable.'}</span>`}</div>`).join('')}</div></div>
-     ${(c.news||[]).length?`<div class="sec"><h4>Recent headlines</h4><div class="why">${c.news.slice(0,5).map(n=>`<div class="item"><a style="color:var(--fg);font-weight:600" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><div class="mut" style="font-size:12.5px">${esc(clock(n.t))} · ${esc(n.src)} · ${n.tone>0?'<span class="up">bullish</span>':n.tone<0?'<span class="down">bearish</span>':'neutral'}</div></div>`).join('')}</div></div>`:''}
+     <div class="sec"><h4>Signals by group</h4><div class="groups">${Object.keys(GROUPS).map(g=>`<div class="group"><h5>${GROUPS[g]}</h5>${groups[g].length?`<ul>${groups[g].map(x=>`<li><i class="${x.tone>0?'b':x.tone<0?'s':''}"></i><span><b>${esc(x.label)}.</b> <span class="mut">${esc(x.detail)}</span></span></li>`).join('')}</ul>`:`<span class="mut" style="font-size:13px">Nothing notable right now.</span>`}</div>`).join('')}</div></div>
      ${sigs.length?`<div class="sec"><h4>Signal history for ${esc(c.base)}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Time</th><th>Side</th><th>Trigger</th><th>Result</th><th>Time open</th><th>Status</th><th>Entry</th></tr></thead><tbody>${sigs.map(x=>`<tr data-sig2="${esc(x.id)}" style="cursor:pointer"><td>${esc(new Date(x.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</td><td class="${x.dir>0?'up':'down'}">${x.dir>0?'Long':'Short'}</td><td>${esc(x.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num ${x.R>0?'up':x.R<0?'down':''}">${x.R==null?'–':(x.R>=0?'+':'')+x.R.toFixed(2)+'R'}</td><td class="num">${openFor(x)}</td><td>${STATUS[x.status][0]}</td><td class="num">${P(c,x.entry)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
      <p class="disc" style="padding:0">Not financial advice.</p>
    </div>`;
@@ -881,8 +917,8 @@ async function boot(){
   try{await loadUniverse()}catch(e){return}
   setStatus(`Loading price history 0/${LIST.length}…`,0);
   await loadHistory();
-  setStatus('Loading open interest, positioning and news…',1);
-  await Promise.all([refreshDerivs(),loadNews()]);
+  setStatus('Loading open interest, positioning and market sentiment…',1);
+  await Promise.all([refreshDerivs(),loadFng()]);
   // drop the in-progress bar's index issues: last bar is forming
   const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]);
   for(const c of LIST)replayCoin(c);
@@ -892,7 +928,7 @@ async function boot(){
   connect();render();
   setInterval(statusTick,1000);
   setInterval(refreshDerivs,5*60000);
-  setInterval(loadNews,3*60000);
+  setInterval(loadFng,30*60000);
   setInterval(()=>scheduleRender(),15000);
 }
 boot();
