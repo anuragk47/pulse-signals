@@ -91,6 +91,11 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .chip{border:1px solid var(--line2);background:var(--card2);border-radius:12px;padding:7px 11px;font-size:13.5px;line-height:1.25;display:inline-flex;gap:7px;align-items:center;max-width:100%}
 .chip.b{border-color:var(--bull-line)} .chip.s{border-color:var(--bear-line)}
 .chip .g{font-size:9.5px;font-weight:800;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
+.gr{font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:.02em;margin-left:auto;white-space:nowrap}
+.gr.High{background:var(--bull);color:#06291c}.gr.Medium{background:var(--accent);color:#2c2104}.gr.Low{background:var(--card2);color:var(--muted);border:1px solid var(--line2)}
+.trig{font-size:13.5px;color:var(--fg);font-weight:600}
+.pros{display:grid;gap:12px}@media(min-width:620px){.pros{grid-template-columns:1fr 1fr}}
+.note{font-size:12.5px;color:var(--muted);margin:0}
 
 /* trade block */
 .trade{border-radius:16px;padding:12px 14px;display:grid;gap:8px}
@@ -186,13 +191,13 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
     </div>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">Starting…</span></div>
     <div class="tabs" role="toolbar" aria-label="View">
-      <button class="pill" data-view="signals" aria-pressed="true">Active trades <span class="ck">✓</span></button>
-      <button class="pill" data-view="movers" aria-pressed="false">Most signals</button>
+      <button class="pill" data-view="signals" aria-pressed="true">Trades</button>
+      <button class="pill" data-view="movers" aria-pressed="false">Hot coins</button>
       <button class="pill" data-view="all" aria-pressed="false">All coins</button>
       <button class="pill" data-view="watch" aria-pressed="false">Watchlist</button>
-      <button class="pill" data-view="log" aria-pressed="false">Trade log</button>
+      <button class="pill" data-view="log" aria-pressed="false">Results</button>
       <button class="pill" data-view="backtest" aria-pressed="false">Backtest</button>
-      <button class="pill" data-view="about" aria-pressed="false">How it works</button>
+      <button class="pill" data-view="about" aria-pressed="false">Guide</button>
     </div>
   </div>
 </header>
@@ -203,7 +208,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.9 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.10 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -246,11 +251,11 @@ let WATCH=new Set(LS.get('ps.watch',[]));
 
 const TRIG={
   breakout:{name:'Volume breakout',group:'Technicals'},
-  squeeze:{name:'Squeeze release',group:'Technicals'},
-  vwap:{name:'VWAP reclaim',group:'Technicals'},
-  oi:{name:'Open interest surge',group:'Derivatives'},
-  fundrsi:{name:'Crowded extreme',group:'Derivatives'},
-  liq:{name:'Liquidation flush',group:'Derivatives'}
+  squeeze:{name:'Breakout after a quiet spell',group:'Technicals'},
+  vwap:{name:"Crossed the day's average price",group:'Technicals'},
+  oi:{name:'New money flowing in',group:'Positioning'},
+  fundrsi:{name:'Crowded trade turning',group:'Positioning'},
+  liq:{name:'Bounce after forced selling',group:'Positioning'}
 };
 const GROUPS={tech:'Technicals',pos:'Positioning',fund:'Fundamentals',mkt:'Market'};
 const GTAG={tech:'TECH',pos:'POS',fund:'FUND',mkt:'MKT'};
@@ -298,7 +303,7 @@ function clock(t){const d=new Date(t);const today=new Date();const same=d.toDate
 function dur(ms){const m=Math.max(1,Math.round(ms/60000));if(m<60)return m+'m';const h=Math.floor(m/60),r=m%60;return h+'h'+(r?' '+r+'m':'')}
 function openFor(s){return s.done?'~'+dur((s.endT||s.t)+M5-s.t):dur(Date.now()-s.t)+' so far'}
 function tier(r){return !r?'Unranked cap':r<=10?'Large cap':r<=50?'Mid cap':r<=200?'Small cap':'Micro cap'}
-function metaLine(c){return `#${c.rank} by volume · ${tier(c.mcRank)}${c.mcRank?' (mcap #'+c.mcRank+')':''}`}
+function metaLine(c){return `${tier(c.mcRank)} · #${c.rank} by volume`}
 const parseK=rows=>rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5],tb:r[9]!=null?+r[9]:null}));
 
 /* ============================== universe & history ============================== */
@@ -555,7 +560,7 @@ function resolve(s,bar){
     else if(hit2){s.R=2.25;s.status='tp2';s.done=true;s.endT=bar.t;s.exitPx=s.tp2}
   }
 }
-const STATUS={open:['Open','open'],tp1:['TP1 hit · stop at entry','win'],tp2:['TP2 hit','win'],sl:['Stopped out','loss'],be:['TP1 then breakeven','win'],exp:['Expired at 24h','']};
+const STATUS={open:['Open','open'],tp1:['Target 1 hit','win'],tp2:['Target 2 hit','win'],sl:['Stopped out','loss'],be:['Target 1, then breakeven','win'],exp:['Closed after 24h','']};
 
 function replayCoin(c){
   const b=c.bars;if(b.length<130)return;const X=series(b);c._X=X;
@@ -582,9 +587,9 @@ async function onLiveSignal(c,sig){
   if(obi!=null){sig.ctx.obi=obi;const X=c._X||series(c.bars);const i=c.bars.findIndex(x=>x.t+M5===sig.t);if(i>0){const cs=confScore(c,X,i,sig.dir,sig.trigs,sig.ctx);sig.conf=cs.score;sig.parts=cs.parts;sig.agree=cs.agree;sig.against=cs.against}persist()}
   scheduleRender();flashCard(c.sym);
   if(sig.conf>=CFG.minConf){
-    const msg=`${sig.dir>0?'LONG':'SHORT'} ${c.base} · ${sig.trigs.map(t=>TRIG[t.key].name).join(' + ')} · confidence ${sig.conf}`;
+    const msg=`${sig.dir>0?'LONG':'SHORT'} ${c.base} · ${sig.trigs.map(t=>TRIG[t.key].name).join(' + ')} · ${grade(sig.conf)} confidence`;
     toast(msg,()=>openSheet(c.sym,sig.id));
-    if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`Entry ${zoneTxt(c,sig)} · SL ${P(c,sig.sl)} · TP ${P(c,sig.tp1)} / ${P(c,sig.tp2)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
+    if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`${sig.dir>0?'Buy':'Sell'} zone ${zoneTxt(c,sig)} · Stop ${P(c,sig.sl)} · Targets ${P(c,sig.tp1)} / ${P(c,sig.tp2)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
       try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}}
   }
 }
@@ -667,7 +672,7 @@ function groupTable(title,rows){return `<div class="sec" style="margin-bottom:14
 function renderBacktest(){
   lastKeys='';
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}"${btRun?' disabled':''}>${l} <span class="ck">✓</span></button>`).join('');
-  let h=`<div class="banner">Replays the same triggers, entry zones, stops, targets and confidence over past price data from Binance, then checks how each trade would have ended. It downloads the history into this browser, which takes about 2 to 5 minutes for 50 to 100 coins. Keep the page open while it runs.<br><span class="mut">Only the technical parameters and the Bitcoin trend can be scored historically. Open interest, funding, long/short ratios, order book and Fear &amp; Greed have no free history, so the open interest, crowded extreme and liquidation triggers are not tested and confidence runs lower than live. Fees and slippage are not included. The coin list is today's top by volume.</span></div>
+  let h=`<div class="banner">See how the signals would have done in the past. This downloads price history from Binance and replays every 5-minute candle with the same rules. It takes 2 to 6 minutes, so keep the page open.<br><span class="mut">Only technical signals and the Bitcoin trend have free history, so confidence scores run lower than live and three triggers (new money, crowded trade, forced selling) can't be tested. Fees aren't included. R is the amount risked per trade.</span></div>
   <div class="sec"><h4>Coins</h4><div class="subbar">${pills('btcoins',[[20,'Top 20'],[50,'Top 50'],[100,'Top 100']],BTCFG.coins)}</div>
   <h4>Period</h4><div class="subbar">${pills('btdays',[[7,'7 days'],[14,'14 days'],[30,'30 days']],BTCFG.days)}</div>
   <div style="display:flex;gap:10px;margin:4px 0 16px">${btRun?`<button class="btn ghost" id="btCancel">Stop</button>`:`<button class="btn" id="btRun">${BT?'Run again':'Run backtest'}</button>`}</div></div>`;
@@ -681,19 +686,19 @@ function renderBacktest(){
       <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">${(P1.n/BT.days).toFixed(1)} per day</small></div>
       <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">result above 0R</small></div>
       <div class="stat"><span>Avg result</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
-      <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.tp2} hit TP2 · ${P1.sl} stopped</small></div>
+      <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.tp2} hit target 2 · ${P1.sl} stopped out</small></div>
       <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
     </div>`;
     const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
     h+=groupTable('By confidence',bands.map(([a,b,l])=>[l,all.filter(x=>x.conf>=a&&x.conf<b)]));
     h+=groupTable('By grade',[['High (75+)',all.filter(x=>x.conf>=75)],['Medium (60 – 74)',all.filter(x=>x.conf>=60&&x.conf<75)],['Low (below 60)',all.filter(x=>x.conf<60)]]);
-    h+=groupTable('By trigger',Object.keys(TRIG).filter(k=>all.some(x=>x.trig.includes(k))).map(k=>[TRIG[k].name,xs.filter(x=>x.trig.includes(k))]));
+    h+=groupTable('By signal type',Object.keys(TRIG).filter(k=>all.some(x=>x.trig.includes(k))).map(k=>[TRIG[k].name,xs.filter(x=>x.trig.includes(k))]));
     h+=groupTable('By side',[['Long',xs.filter(x=>x.dir>0)],['Short',xs.filter(x=>x.dir<0)]]);
     const coinsBy={};for(const x of xs)(coinsBy[x.base]=coinsBy[x.base]||[]).push(x);
     const cr=Object.entries(coinsBy).filter(([,a])=>a.length>=3).map(([k,a])=>[k,a,perf(a).tot]).sort((a,b)=>b[2]-a[2]);
     if(cr.length>=6)h+=groupTable('Best and worst coins (3+ trades)',cr.slice(0,5).concat(cr.slice(-5)).map(([k,a])=>[esc(k),a]));
     const list=xs.slice().sort((a,b)=>b.t-a.t).slice(0,200);
-    h+=`<div class="sec"><h4>Trades${xs.length>200?' (latest 200)':''}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Trigger</th><th>Conf</th></tr></thead><tbody>${list.map(s=>`<tr><td>${esc(new Date(s.t).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(s.base)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fR(s.R)}</td><td class="num">~${dur((s.endT||s.t)+M5-s.t)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trig.map(t=>TRIG[t].name).join(' + '))}</td><td class="num">${s.conf}</td></tr>`).join('')}</tbody></table></div></div>`;
+    h+=`<div class="sec"><h4>Trades${xs.length>200?' (latest 200)':''}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th></tr></thead><tbody>${list.map(s=>`<tr><td>${esc(new Date(s.t).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(s.base)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fR(s.R)}</td><td class="num">~${dur((s.endT||s.t)+M5-s.t)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trig.map(t=>TRIG[t].name).join(' + '))}</td><td class="num">${s.conf}</td></tr>`).join('')}</tbody></table></div></div>`;
   }else if(!btRun)h+=`<div class="empty">No backtest yet. Pick coins and a period, then tap Run backtest.</div>`;
   $('#view').innerHTML=h;
 }
@@ -720,34 +725,40 @@ function zone(s){const a=s.entry-s.dir*0.3*s.slDist,b=s.entry+s.dir*0.2*s.slDist
 function zoneState(c,s){if(!s||s.status!=='open'||!c.last)return null;const [lo,hi]=zone(s);if(c.last>=lo&&c.last<=hi)return 0;return (c.last>hi?1:-1)*s.dir}
 function zoneTxt(c,s){const [lo,hi]=zone(s);return P(c,lo)+' – '+P(c,hi)}
 function zoneRR(s,px){const risk=Math.abs(px-s.sl),rew=Math.abs(s.tp1-px);return risk>0?rew/risk:0}
+function fRA(R){return R==null||isNaN(R)?'–':`${R>=0?'+':''}${R.toFixed(2)}R (${R>=0?'+':''}${(R*CFG.riskPct).toFixed(1)}% of account)`}
 function counts(c){let b=0,s=0;for(const x of c.chips){if(x.tone>0)b++;else if(x.tone<0)s++}return {b,s}}
-function sumLine(c){const {b,s}=counts(c);if(!b&&!s)return c.chips.length?`<span>${c.chips.length} neutral signal${c.chips.length>1?'s':''} detected</span>`:'<span class="mut">No signals right now</span>';
-  const parts=[];if(b)parts.push(`<span class="up">${b} Bullish</span>`);if(s)parts.push(`<span class="down">${s} Bearish</span>`);return `<span>${parts.join(' &amp; ')} signal${b+s>1?'s':''} detected</span>`}
+function sumLine(c){const {b,s}=counts(c);if(!b&&!s)return '<span class="mut">Nothing stands out right now</span>';
+  const parts=[];if(b)parts.push(`<span class="up">${b} bullish</span>`);if(s)parts.push(`<span class="down">${s} bearish</span>`);return `<span>${parts.join(' · ')}</span>`}
 
 function tradeBlock(c,s,compact){
-  const st=STATUS[s.status];const cls=s.dir>0?'L':'S';
-  const rTxt=s.R!=null?` · ${s.R>=0?'+':''}${s.R.toFixed(2)}R`:(s.status==='open'||s.status==='tp1')?` · now ${((c.last-s.entry)/s.slDist*s.dir).toFixed(2)}R`:'';
+  const st=STATUS[s.status],cls=s.dir>0?'L':'S',buy=s.dir>0?'Buy':'Sell';
+  const live=!s.done&&c.last?((c.last-s.entry)/s.slDist*s.dir):null;
+  const res=s.R!=null?`Result ${fRA(s.R)}`:live!=null?`Now ${live>=0?'+':''}${live.toFixed(2)}R`:'';
+  let note='';
+  if(!s.done){if(s.status==='tp1')note=`<div class="zn out">Target 1 already hit. Too late to enter.</div>`;
+    else{const z=zoneState(c,s);if(z===0)note=`<div class="zn in">✓ Price is in the ${buy.toLowerCase()} zone</div>`;else if(z===1)note=`<div class="zn out">Price has moved past the ${buy.toLowerCase()} zone. Wait for it to come back, or skip.</div>`;else if(z===-1)note=`<div class="zn out">Price is moving toward the stop loss. Better to skip.</div>`}}
   return `<div class="trade ${cls}${s.done?' done':''}">
-    <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="mut" style="font-size:13px">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span class="conf">${grade(s.conf)} · <b>${s.conf}</b></span></div>
-    <div class="levels"><div class="ez"><span>Entry zone</span><b>${zoneTxt(c,s)}</b></div><div><span>Stop</span><b class="down">${P(c,s.sl)}</b></div><div><span>TP1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>TP2</span><b class="up">${P(c,s.tp2)}</b></div></div>
-    ${(()=>{if(s.done)return '';if(s.status==='tp1')return `<div class="zn out">TP1 already hit. Too late to enter. If you hold it, the stop is now at entry.</div>`;const z=zoneState(c,s);if(z===0)return `<div class="zn in">● Price ${P(c,c.last)} is in the entry zone</div>`;if(z===1)return `<div class="zn out">Price ${P(c,c.last)} has run past the entry zone toward the target. Wait for a pullback into the zone or skip.</div>`;if(z===-1)return `<div class="zn out">Price ${P(c,c.last)} has moved past the entry zone toward the stop. The setup is weakening.</div>`;return ''})()}
-    <div class="tfoot"><span class="st ${st[1]}">${st[0]}</span><span>${s.replay?'Replayed from history · ':''}${esc(ago(s.t))} · open ${openFor(s)}${rTxt}</span></div></div>`;
+    <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span></div>
+    <div class="trig">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</div>
+    <div class="levels"><div class="ez"><span>${buy} zone</span><b>${zoneTxt(c,s)}</b></div><div><span>Stop loss</span><b class="down">${P(c,s.sl)}</b></div><div><span>Target 1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>Target 2</span><b class="up">${P(c,s.tp2)}</b></div></div>
+    ${note}
+    <div class="tfoot"><span class="st ${st[1]}">${st[0]}</span><span>${s.replay?'From history · ':''}${esc(ago(s.t))}${res?' · '+res:''}</span></div></div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
-  return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}"><span class="g">${GTAG[x.g]}</span>${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
+  return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}">${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
 
 function cardHtml(c){
   const s=view==='signals'?openSig(c.sym):activeSig(c.sym);const ch=c.chg24;
   return `<article class="card" data-sym="${esc(c.sym)}" tabindex="0">
     <div class="ctop"><div class="cname"><h3>${esc(c.name)}</h3>
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
-      <div class="cmeta">${metaLine(c)} · ${esc(c.sym)}${c.mult>1?` (price per ${c.mult.toLocaleString()})`:''}</div></div>
+      <div class="cmeta">${metaLine(c)}${c.mult>1?` · price per ${c.mult.toLocaleString()} ${esc(c.base)}`:''}</div></div>
       <button class="iconbtn watch" data-watch="${esc(c.sym)}" aria-pressed="${WATCH.has(c.sym)}" aria-label="Add to watchlist">${ICON_BM}</button></div>
     <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
     <div class="tfrow">${['4H','1D','7D'].map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
     ${s?tradeBlock(c,s):''}
     <div class="sumline">${ICON_SPARK}${sumLine(c)}</div>
-    ${c.chips.length?`<div class="chips">${chipsHtml(c,6)}</div>`:''}
+    ${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},5)}</div>`:''}
   </article>`;
 }
 
@@ -789,7 +800,7 @@ function render(){
   if(view==='log')return renderLog();if(view==='backtest')return renderBacktest();if(view==='about')return renderAbout();
   const xs=filtered();const v=$('#view');
   if(!booted){v.innerHTML='';return}
-  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?(CFG.zoneOnly?'No open trade is inside its entry zone right now. Switch to All open trades to see the rest.':'No trades are open right now.')+' New signals appear here the moment a 5-minute candle closes with a trigger. Closed trades are in the Trade log. Check <b>Most signals</b> or <b>All coins</b> meanwhile.':view==='watch'?'Tap the bookmark on any coin to add it to your watchlist.':'No coins match.'}</div>`;lastKeys='';return}
+  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?(CFG.zoneOnly?'No trade is ready to enter right now. Tap <b>All open</b> to see the rest.':'No open trades right now. New ones appear here as soon as a signal fires.')+' Finished trades are under <b>Results</b>.':view==='watch'?'Tap the bookmark on any coin to save it here.':'No coins match.'}</div>`;lastKeys='';return}
   const keys=xs.slice(0,120).map(c=>c.sym).join(',');
   if(keys!==lastKeys||!v.querySelector('.grid')){v.innerHTML=`<div class="grid">${xs.slice(0,120).map(cardHtml).join('')}</div>`;lastKeys=keys}
   else{for(const c of xs.slice(0,120)){const el=v.querySelector(`.card[data-sym="${c.sym}"]`);if(!el)continue;const tmp=document.createElement('div');tmp.innerHTML=cardHtml(c);const ne=tmp.firstElementChild;
@@ -799,11 +810,11 @@ function render(){
 }
 function renderSubbar(){const el=$('#subbar');if(view!=='signals'||!booted){el.hidden=true;return}el.hidden=false;
   const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length,all=LIST.filter(c=>openSig(c.sym)).length;
-  el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open trades (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">In entry zone (${n}) <span class="ck">✓</span></button>`}
+  el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">Ready to enter (${n}) <span class="ck">✓</span></button>`}
 function renderStats(){
   const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length;
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+s.R,0)/closed.length:NaN;
-  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>In entry zone</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
+  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Ready to enter</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
 }
 function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0),dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
   return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:cl.length?tot/cl.length:NaN,tot,dur:cl.length?dt/cl.length:NaN,
@@ -816,36 +827,44 @@ function renderLog(){
   const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}">${l} <span class="ck">✓</span></button>`).join('');
   $('#view').innerHTML=`<div class="sec"><h4>Minimum confidence</h4><div class="subbar">${pills('logconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],mc)}</div>
-  <h4>Signals</h4><div class="subbar">${pills('logsrc',[['all','Live and replayed'],['live','Live only'],['replay','Replayed only']],src)}</div></div>
+  <h4>Show</h4><div class="subbar">${pills('logsrc',[['all','All'],['live','Live only'],['replay','From history']],src)}</div>
+  <p class="note">R is the amount you risk on a trade. +1R means you made what you risked, −1R means you lost it. At ${CFG.riskPct}% risk per trade, 1R is ${CFG.riskPct}% of your account.</p></div>
   <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
-    <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">open trades are in Active trades</small></div>
+    <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">open ones are under Trades</small></div>
     <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">result above 0R</small></div>
     <div class="stat"><span>Avg result</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per closed trade</small></div>
-    <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`${P1.tp2} hit TP2 · ${P1.sl} stopped`:'no closed trades'}</small></div>
+    <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`${P1.tp2} hit target 2 · ${P1.sl} stopped`:'none yet'}</small></div>
     <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">closed trades</small></div>
   </div>
   <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg result</th><th>Total</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div>
-  <p class="mut" style="font-size:12.5px;margin:8px 0 0">Bands with fewer than about 20 closed trades are mostly noise, so give it a few days before drawing conclusions. Replayed trades are scored without funding and order book data, so their confidence runs a little lower than live ones.</p></div>
-  <div class="banner">Live signals are kept in this browser for 30 days (up to 1,000). Replayed signals cover the last day of price history and are rebuilt each time the page opens. Results assume half the position closes at TP1 with the stop moved to entry, the rest at TP2, and anything left closes after 24 hours. Fees and slippage are not included. Time open is measured in 5-minute candles, so it is approximate.</div>
-  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Trigger</th><th>Conf</th><th>Entry</th><th>Lev</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(replay)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${s.R==null?'–':(s.R>=0?'+':'')+s.R.toFixed(2)+'R'}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
+  <p class="note" style="margin-top:8px">Rows with fewer than about 20 trades are mostly luck. Give it a few days before drawing conclusions.</p></div>
+  <p class="note" style="margin:0 0 10px">Results assume you take half off at target 1 and move the stop to entry, close the rest at target 2, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "from history" trades cover the last day and are rebuilt each time the page opens.</p>
+  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(history)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${s.R==null?'–':(s.R>=0?'+':'')+s.R.toFixed(2)+'R'}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
   lastKeys='';
 }
 function renderAbout(){
   lastKeys='';
+  const T=[['breakout',`A 5-minute candle closes above its recent high (or below its recent low) on at least ${CFG.volMult}x normal volume.`],
+    ['squeeze','Price has been unusually quiet, then breaks out of its range. Quiet periods are often followed by big moves.'],
+    ['vwap',"Price crosses the day's average trading price (VWAP) on strong volume, with the short-term trend agreeing."],
+    ['oi',`The number of open futures positions jumps ${CFG.oiPct}% or more in 15 minutes while price moves 1% or more. Fresh money is pushing the move.`],
+    ['fundrsi','Too many traders are leaning one way (RSI stretched and funding high), and the price has started to turn against them.'],
+    ['liq','A wave of forced selling (or buying) pushes price too far, then the price snaps back.']];
   $('#view').innerHTML=`<div class="prose banner">
-  <h4>What gets scanned</h4><p>${esc(META.source)}, set when the page opens. Index, stock and commodity contracts and stablecoins are left out. Names, market cap and supply come from CoinGecko where the ticker matches${META.noFund.length?` (no match for ${esc(META.noFund.slice(0,25).join(', '))}${META.noFund.length>25?'…':''})`:''}. Every coin is checked each time a 5-minute candle closes, using Binance's live feed.</p>
-  <h4>Trade triggers</h4>
-  <p><b>Volume breakout (Technicals).</b> 5m close beyond the 20-candle high or low on at least ${CFG.volMult}x average volume.</p>
-  <p><b>Squeeze release (Technicals).</b> Bollinger width in its lowest 10% of 100 candles, then a close outside the band.</p>
-  <p><b>VWAP reclaim (Technicals).</b> Close crosses today's VWAP on 1.5x volume with the 9 and 21 EMAs agreeing.</p>
-  <p><b>Open interest surge (Derivatives).</b> OI up ${CFG.oiPct}% or more in 15 minutes with price moving 1% or more.</p>
-  <p><b>Crowded extreme (Derivatives).</b> 5m RSI above ${CFG.rsiHi} with funding at least +0.03% and a red candle (short), or RSI below ${CFG.rsiLo} with funding at or below 0 and a green candle (long).</p>
-  <p><b>Liquidation flush (Derivatives).</b> A burst of one-sided liquidations, a move of 1.5 ATR, then a reversal candle. Binance only streams a sample of liquidations, so totals are understated.</p>
-  <h4>Trade plan</h4><p>The entry zone runs from 0.3x the stop distance on the pullback side of the trigger close to 0.2x on the chase side.  The stop is the larger of 1.5 ATR(14, 5m) or just beyond the last three candles, capped at 3 ATR. TP1 is 1.5x the stop distance and TP2 is 3x. Leverage is the most that keeps a stop-out under ${CFG.marginLoss}% of margin, capped at ${CFG.maxLev}x (or ${CFG.maxLevSmall}x for coins ranked 51 to 100 by volume). Position size risks ${CFG.riskPct}% of your account. Trades close after 24 hours at the latest.</p>
-  <h4>Confidence</h4><p>Starts at 40. Each extra trigger on the same candle adds 10. Then the parameters below add or subtract their points (capped at +40 and −35 in total). The order book within 1% of price adds or subtracts 8, and liquidity rank adjusts by 5. 75 and above is High, 60 to 74 is Medium, below 60 is Low. Replayed trades only use the technical parameters, because the rest isn't available historically.</p>
-  <h4>Parameters and confidence points</h4><p>Each card shows these parameters as green (bullish), red (bearish) or grey (neutral) chips. When a trade fires, every parameter that agrees with its direction adds its points to confidence, and every one that disagrees subtracts them.</p>
-  ${Object.keys(GROUPS).map(g=>`<p><b>${GROUPS[g]}</b></p><div class="tablewrap" style="margin-bottom:12px"><table class="hist"><thead><tr><th>Parameter</th><th>Points</th><th>Rule</th></tr></thead><tbody>${PARAMS.filter(x=>x.g===g).map(x=>`<tr><td style="white-space:normal;min-width:130px"><b>${esc(x.name)}</b></td><td class="num">${x.w?'±'+x.w:'info'}</td><td style="white-space:normal;min-width:220px">${esc(x.rule)} <span class="mut">${esc(x.why)}</span></td></tr>`).join('')}</tbody></table></div>`).join('')}
-  <h4>Sources</h4><p>Prices, funding, open interest, long/short ratios and liquidations from Binance USDT-M Futures public data. Market cap and supply from CoinGecko. Fear & Greed from alternative.me. No account or API key is needed. ETF flows are not included because there is no free feed a web page can read.</p>
+  <h4>What this does</h4><p>It watches the ${LIST.length} most traded coins on Binance Futures and checks each one every time a 5-minute candle closes. When a setup appears, it suggests a trade you could open and close within a day: long or short, where to get in, where to put your stop loss, and two profit targets.</p>
+  <h4>How to read a trade</h4>
+  <p><b>Buy zone / Sell zone.</b> The price range to enter in. If price has already left the zone, it's late, so wait or skip.</p>
+  <p><b>Stop loss.</b> Where to exit if the trade goes wrong.</p>
+  <p><b>Target 1 and Target 2.</b> Target 1 is 1.5x what you risk and target 2 is 3x. Take half off at target 1 and move the stop to your entry, so the rest can't lose.</p>
+  <p><b>Leverage.</b> The most that keeps a stop-out under ${CFG.marginLoss}% of your margin, capped at ${CFG.maxLev}x (${CFG.maxLevSmall}x for less-traded coins).</p>
+  <p><b>Confidence.</b> High (75+), Medium (60 to 74) or Low. It goes up when other signals agree with the trade and down when they disagree. Tap a trade to see exactly what supports it and what's against it.</p>
+  <p><b>R.</b> The amount you risk on one trade. +2R means you made twice what you risked, −1R means you lost it. At ${CFG.riskPct}% risk per trade, 1R is ${CFG.riskPct}% of your account.</p>
+  <h4>What starts a trade</h4>
+  ${T.map(([k,t])=>`<p><b>${esc(TRIG[k].name)}.</b> ${esc(t)}</p>`).join('')}
+  <h4>What raises or lowers confidence</h4><p>Every trade starts at 40 (plus 10 for each extra trigger). Each signal below adds its points when it agrees with the trade and subtracts them when it disagrees. Green chips on a card are bullish, red are bearish.</p>
+  ${Object.keys(GROUPS).map(g=>`<p><b>${GROUPS[g]}</b></p><div class="tablewrap" style="margin-bottom:12px"><table class="hist"><thead><tr><th>Signal</th><th>Points</th><th>What it means</th></tr></thead><tbody>${PARAMS.filter(x=>x.g===g).map(x=>`<tr><td style="white-space:normal;min-width:130px"><b>${esc(x.name)}</b></td><td class="num">${x.w?'±'+x.w:'none'}</td><td style="white-space:normal;min-width:220px">${esc(x.rule)} <span class="mut">${esc(x.why)}</span></td></tr>`).join('')}</tbody></table></div>`).join('')}
+  <p>The order book near the price adds or subtracts 8, and how heavily the coin trades adds or subtracts 5.</p>
+  <h4>Data</h4><p>${esc(META.source)}, picked when the page opens. Stablecoins and index, stock and commodity contracts are left out. Prices and positioning come from Binance Futures, market cap and supply from CoinGecko, and Fear & Greed from alternative.me. No account or API key is needed. ETF flows aren't included because there's no free feed for them.</p>
   <p class="mut">Not financial advice. These rules are a starting point to test, not a proven strategy.</p></div>`;
 }
 
@@ -860,26 +879,29 @@ function openSheet(sym,sigId){
   const s=sheetSig;
   const groups={tech:[],pos:[],fund:[],mkt:[]};c.chips.forEach(x=>groups[x.g].push(x));
   let plan='';
-  if(s){const riskAmt=CFG.account*CFG.riskPct/100,notional=riskAmt/s.slPct,margin=notional/s.lev,qty=notional/s.entry;
-    plan=`<div class="sec"><h4>Suggested trade</h4>${tradeBlock(c,s)}
+  if(s){const riskAmt=CFG.account*CFG.riskPct/100,notional=riskAmt/s.slPct,margin=notional/s.lev,qty=notional/s.entry,buy=s.dir>0?'buy':'sell';
+    const pro=s.parts.filter(x=>x[0]==='b'),con=s.parts.filter(x=>x[0]==='s');
+    const li=(arr,cls)=>arr.length?`<ul>${arr.map(x=>`<li><i class="${cls}"></i>${esc(x[1])}</li>`).join('')}</ul>`:'<span class="mut" style="font-size:13px">Nothing</span>';
+    plan=`<div class="sec"><h4>The trade</h4>${tradeBlock(c,s)}
     <div class="plan" style="margin-top:8px">
-      <div><span>Stop distance</span><b>${(s.slPct*100).toFixed(2)}%</b><small>${P(c,s.slDist)}</small></div>
-      <div><span>Reward : risk</span><b>1.5 / 3.0</b><small>TP1 / TP2</small></div>
+      <div><span>You risk</span><b>${usd(riskAmt)}</b><small>${CFG.riskPct}% of ${usd(CFG.account)}</small></div>
       <div><span>Position size</span><b>${usd(notional)}</b><small>${qty.toPrecision(4)} ${esc(c.base)}${c.mult>1?' ×'+c.mult:''}</small></div>
-      <div><span>Margin at ${s.lev}x</span><b>${usd(margin)}</b><small>risks ${usd(riskAmt)} (${CFG.riskPct}%)</small></div>
-    </div><p class="mut" style="font-size:12.5px;margin:8px 0 0">Enter anywhere in the zone ${zoneTxt(c,s)}. The stop and targets stay fixed, so TP1 reward to risk ranges from ${Math.min(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} to ${Math.max(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} across the zone. Sized for a ${usd(CFG.account)} account at the signal price ${P(c,s.entry)}. Close half at TP1 and move the stop to entry. Change account size in settings.</p></div>
-    <div class="sec"><h4>Why it fired</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)} <span class="mut" style="font-weight:500">· ${esc(TRIG[t.key].group)}</span></b>${esc(t.why)}</div>`).join('')}</div></div>
-    <div class="sec"><h4>Confidence ${s.conf} / 100 · ${grade(s.conf)}${s.agree!=null?` · ${s.agree} agree, ${s.against} against`:''}</h4><div class="group"><ul>${s.parts.map(p=>`<li><i class="${p[0]==='b'?'b':p[0]==='s'?'s':''}"></i>${esc(p[1])}</li>`).join('')}</ul></div></div>`}
-  else plan=`<div class="sec"><div class="banner">No trade signal on this coin right now. Context signals are below.</div></div>`;
+      <div><span>Margin needed</span><b>${usd(margin)}</b><small>at ${s.lev}x leverage</small></div>
+      <div><span>Stop loss distance</span><b>${(s.slPct*100).toFixed(2)}%</b><small>from the signal price</small></div>
+    </div>
+    <p class="note" style="margin-top:10px"><b style="color:var(--fg)">How to trade it:</b> ${buy==='buy'?'Buy':'Sell'} anywhere in the zone ${zoneTxt(c,s)} and set the stop loss at ${P(c,s.sl)}. Take half off at target 1 (${P(c,s.tp1)}, about ${Math.min(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} to ${Math.max(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)}x what you risk) and move the stop to your entry. Let the rest run to target 2 (${P(c,s.tp2)}). Close anything left after 24 hours. Change account size and risk in settings.</p></div>
+    <div class="sec"><h4>Why this signal</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)}</b>${esc(t.why)}</div>`).join('')}</div></div>
+    <div class="sec"><h4>Confidence: ${grade(s.conf)} (${s.conf} / 100)</h4><div class="pros"><div class="group"><h5 class="up">Supports the trade</h5>${li(pro,'b')}</div><div class="group"><h5 class="down">Against the trade</h5>${li(con,'s')}</div></div></div>`}
+  else plan=`<div class="sec"><div class="banner">No trade on this coin right now. Here's everything we track for it.</div></div>`;
   $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>${esc(c.name)} <span class="mut" style="font-size:14px">${esc(c.sym)}</span></h3>
      <div class="cprice"><span class="p num" id="shPrice">${P(c,c.last)}</span><span class="ch num ${c.chg24>=0?'up':'down'}">${pct(c.chg24)}</span><span class="lbl">24h</span></div>
-     <div class="cmeta">${metaLine(c)} · Funding ${c.funding!=null?pct(c.funding*100,4):'–'} · Vol ${usd(c.qv24)}</div></div>
+     <div class="cmeta">${metaLine(c)} · 24h volume ${usd(c.qv24)}</div></div>
      <button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
    <div class="sbody">
      <div><div class="tfrow" style="margin-bottom:8px">${Object.keys(TFMS).map(t=>`<button class="pill" data-tf="${t}" aria-pressed="${t===sheetTf}">${t} <span class="ck">✓</span></button>`).join('')}</div><div id="chart"></div></div>
      ${plan}
-     <div class="sec"><h4>Signals by group</h4><div class="groups">${Object.keys(GROUPS).map(g=>`<div class="group"><h5>${GROUPS[g]}</h5>${groups[g].length?`<ul>${groups[g].map(x=>`<li><i class="${x.tone>0?'b':x.tone<0?'s':''}"></i><span><b>${esc(x.label)}.</b> <span class="mut">${esc(x.detail)}</span></span></li>`).join('')}</ul>`:`<span class="mut" style="font-size:13px">Nothing notable right now.</span>`}</div>`).join('')}</div></div>
-     ${sigs.length?`<div class="sec"><h4>Signal history for ${esc(c.base)}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Time</th><th>Side</th><th>Trigger</th><th>Result</th><th>Time open</th><th>Status</th><th>Entry</th></tr></thead><tbody>${sigs.map(x=>`<tr data-sig2="${esc(x.id)}" style="cursor:pointer"><td>${esc(new Date(x.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</td><td class="${x.dir>0?'up':'down'}">${x.dir>0?'Long':'Short'}</td><td>${esc(x.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num ${x.R>0?'up':x.R<0?'down':''}">${x.R==null?'–':(x.R>=0?'+':'')+x.R.toFixed(2)+'R'}</td><td class="num">${openFor(x)}</td><td>${STATUS[x.status][0]}</td><td class="num">${P(c,x.entry)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+     <div class="sec"><h4>Everything we track for ${esc(c.base)}</h4><div class="groups">${Object.keys(GROUPS).map(g=>`<div class="group"><h5>${GROUPS[g]}</h5>${groups[g].length?`<ul>${groups[g].map(x=>`<li><i class="${x.tone>0?'b':x.tone<0?'s':''}"></i><span><b>${esc(x.label)}.</b> <span class="mut">${esc(x.detail)}</span></span></li>`).join('')}</ul>`:`<span class="mut" style="font-size:13px">Nothing stands out right now.</span>`}</div>`).join('')}</div></div>
+     ${sigs.length?`<div class="sec"><h4>Past signals for ${esc(c.base)}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Time</th><th>Side</th><th>Signal</th><th>Result</th><th>Time open</th><th>Status</th><th>Entry</th></tr></thead><tbody>${sigs.map(x=>`<tr data-sig2="${esc(x.id)}" style="cursor:pointer"><td>${esc(new Date(x.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</td><td class="${x.dir>0?'up':'down'}">${x.dir>0?'Long':'Short'}</td><td>${esc(x.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num ${x.R>0?'up':x.R<0?'down':''}">${x.R==null?'–':(x.R>=0?'+':'')+x.R.toFixed(2)+'R'}</td><td class="num">${openFor(x)}</td><td>${STATUS[x.status][0]}</td><td class="num">${P(c,x.entry)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
      <p class="disc" style="padding:0">Not financial advice.</p>
    </div>`;
   $('#scrim').hidden=false;document.body.style.overflow='hidden';
@@ -908,7 +930,7 @@ async function loadChart(){
   priceLines.forEach(p=>cSeries.removePriceLine(p));priceLines=[];
   const s=sheetSig;
   if(s){const L=(price,color,title,style)=>priceLines.push(cSeries.createPriceLine({price,color,lineWidth:1,lineStyle:style,axisLabelVisible:true,title}));
-    {const [zl,zh]=zone(s);L(zh,'#e9b949','Zone',2);L(zl,'#e9b949','Zone',2)}L(s.sl,'#f0616d','SL',0);L(s.tp1,'#2fc48d','TP1',0);L(s.tp2,'#2fc48d','TP2',0)}
+    {const [zl,zh]=zone(s);L(zh,'#e9b949','Zone',2);L(zl,'#e9b949','Zone',2)}L(s.sl,'#f0616d','Stop',0);L(s.tp1,'#2fc48d','T1',0);L(s.tp2,'#2fc48d','T2',0)}
   const ms=TFMS[tf],first=rows.length?rows[0].t:0;
   const marks=SIGNALS.filter(x=>x.sym===c.sym&&x.t-M5>=first).map(x=>{const bt=Math.floor((x.t-M5)/ms)*ms;return {time:lt(bt),position:x.dir>0?'belowBar':'aboveBar',color:x.dir>0?'#2fc48d':'#f0616d',shape:x.dir>0?'arrowUp':'arrowDown',text:x.dir>0?'L':'S'}}).sort((a,b)=>a.time-b.time);
   const seen=new Set();cSeries.setMarkers(marks.filter(m=>{const k=m.time+m.text;if(seen.has(k))return false;seen.add(k);return true}));
@@ -925,7 +947,7 @@ async function loadChart(){
 function openSettings(){
   sheetSym=null;
   const T=Object.keys(TRIG).map(k=>`<label class="toggle"><input type="checkbox" data-trig="${k}" ${CFG.trig[k]?'checked':''}> ${esc(TRIG[k].name)} <span class="mut">· ${esc(TRIG[k].group)}</span></label>`).join('');
-  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>Filters and settings</h3><div class="cmeta">Saved in this browser only.</div></div><button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>Settings</h3><div class="cmeta">Saved on this device only.</div></div><button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="sbody form">
     <div class="sec"><h4>Show</h4><div class="row2"><div class="field"><label for="fDir">Direction</label><select id="fDir"><option value="both">Long and short</option><option value="long">Long only</option><option value="short">Short only</option></select></div>
     <div class="field"><label for="fConf">Minimum confidence</label><input type="number" id="fConf" min="0" max="95" step="5" value="${CFG.minConfView}"></div></div></div>
