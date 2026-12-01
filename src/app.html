@@ -601,6 +601,7 @@ const ICON_NEWS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const ICON_BM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
 
 function activeSig(sym){const a=SIGNALS.filter(s=>s.sym===sym);a.sort((x,y)=>y.t-x.t);return a.find(s=>!s.done)||a.find(s=>s.done&&Date.now()-(s.endT||s.t)<2*H1)||null}
+function openSig(sym){return SIGNALS.filter(s=>s.sym===sym&&s.status==='open').sort((a,b)=>b.t-a.t)[0]||null}
 function counts(c){let b=0,s=0;for(const x of c.chips){if(x.tone>0)b++;else if(x.tone<0)s++}return {b,s}}
 function sumLine(c){const {b,s}=counts(c);if(!b&&!s)return c.chips.length?`<span>${c.chips.length} neutral signal${c.chips.length>1?'s':''} detected</span>`:'<span class="mut">No signals right now</span>';
   const parts=[];if(b)parts.push(`<span class="up">${b} Bullish</span>`);if(s)parts.push(`<span class="down">${s} Bearish</span>`);return `<span>${parts.join(' &amp; ')} signal${b+s>1?'s':''} detected</span>`}
@@ -611,13 +612,14 @@ function tradeBlock(c,s,compact){
   return `<div class="trade ${cls}${s.done?' done':''}">
     <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="mut" style="font-size:13px">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span class="conf">Confidence <b>${s.conf}</b></span></div>
     <div class="levels"><div><span>Entry</span><b>${P(c,s.entry)}</b></div><div><span>Stop</span><b class="down">${P(c,s.sl)}</b></div><div><span>TP1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>TP2</span><b class="up">${P(c,s.tp2)}</b></div></div>
+    ${s.status==='open'&&c.last?(()=>{const r=(c.last-s.entry)/s.slDist*s.dir;return r>0.5?`<div class="tfoot" style="color:var(--accent)">Price is already ${r.toFixed(1)}R past entry, so entering now gives a worse reward to risk.</div>`:r<-0.5?`<div class="tfoot" style="color:var(--accent)">Price has moved ${(-r).toFixed(1)}R toward the stop. The setup is weakening.</div>`:''})():''}
     <div class="tfoot"><span class="st ${st[1]}">${st[0]}</span><span>${s.replay?'Replayed from history · ':''}${esc(ago(s.t))} · open ${openFor(s)}${rTxt}</span></div></div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
   return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}"><span class="g">${esc(x.g==='tech'?'TECH':x.g==='deriv'?'DERIV':x.g==='fund'?'FUND':'NEWS')}</span>${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
 
 function cardHtml(c){
-  const s=activeSig(c.sym);const ch=c.chg24;const n=(c.news||[])[0];const showNews=n&&Date.now()-n.t<24*H1;
+  const s=view==='signals'?openSig(c.sym):activeSig(c.sym);const ch=c.chg24;const n=(c.news||[])[0];const showNews=n&&Date.now()-n.t<24*H1;
   return `<article class="card" data-sym="${esc(c.sym)}" tabindex="0">
     <div class="ctop"><div class="cname"><h3>${esc(c.name)}</h3>
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
@@ -657,7 +659,7 @@ function filtered(){
   const q=$('#q').value.trim().toLowerCase();let xs=LIST.filter(c=>c.bars.length>0);
   if(q)xs=xs.filter(c=>c.name.toLowerCase().includes(q)||c.base.toLowerCase().includes(q));
   const dirOk=s=>CFG.dir==='both'||(CFG.dir==='long'?s.dir>0:s.dir<0);
-  if(view==='signals'){xs=xs.filter(c=>{const s=activeSig(c.sym);return s&&dirOk(s)&&s.conf>=CFG.minConfView});xs.sort((a,b)=>activeSig(b.sym).t-activeSig(a.sym).t)}
+  if(view==='signals'){xs=xs.filter(c=>{const s=openSig(c.sym);return s&&dirOk(s)&&s.conf>=CFG.minConfView});xs.sort((a,b)=>openSig(b.sym).t-openSig(a.sym).t)}
   else if(view==='movers'){xs=xs.filter(c=>c.chips.some(x=>x.tone));xs.sort((a,b)=>{const ca=counts(a),cb=counts(b);return Math.max(cb.b,cb.s)-Math.max(ca.b,ca.s)||Math.abs(b.chg24)-Math.abs(a.chg24)})}
   else if(view==='watch'){xs=xs.filter(c=>WATCH.has(c.sym))}
   else xs.sort((a,b)=>a.rank-b.rank);
@@ -669,7 +671,7 @@ function render(){
   if(view==='log')return renderLog();if(view==='about')return renderAbout();
   const xs=filtered();const v=$('#view');
   if(!booted){v.innerHTML='';return}
-  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?'No trades are open right now. New signals appear here the moment a 5-minute candle closes with a trigger. Check <b>Most signals</b> or <b>All coins</b> meanwhile.':view==='watch'?'Tap the bookmark on any coin to add it to your watchlist.':'No coins match.'}</div>`;lastKeys='';return}
+  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?'No trades are open to enter right now. New signals appear here the moment a 5-minute candle closes with a trigger. Closed trades are in the Trade log. Check <b>Most signals</b> or <b>All coins</b> meanwhile.':view==='watch'?'Tap the bookmark on any coin to add it to your watchlist.':'No coins match.'}</div>`;lastKeys='';return}
   const keys=xs.slice(0,120).map(c=>c.sym).join(',');
   if(keys!==lastKeys||!v.querySelector('.grid')){v.innerHTML=`<div class="grid">${xs.slice(0,120).map(cardHtml).join('')}</div>`;lastKeys=keys}
   else{for(const c of xs.slice(0,120)){const el=v.querySelector(`.card[data-sym="${c.sym}"]`);if(!el)continue;const tmp=document.createElement('div');tmp.innerHTML=cardHtml(c);const ne=tmp.firstElementChild;
@@ -678,7 +680,7 @@ function render(){
   v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const key=c.miniTf+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv.dataset.k!==key||c.miniTf==='4H'){cv.dataset.k=key;drawSpark(cv,c)}});
 }
 function renderStats(){
-  const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done);
+  const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>s.status==='open');
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+s.R,0)/closed.length:NaN;
   $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Signals 24h</span><b>${SIGNALS.filter(s=>Date.now()-s.t<D1).length}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
 }
