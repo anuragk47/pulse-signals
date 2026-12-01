@@ -120,7 +120,8 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .call.done{opacity:.8}
 .chead{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
 .chead .cl{min-width:0;display:grid;gap:6px}
-.chead .cn{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chead .cn{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0}
+.chead h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chead h3{margin:0;font-size:19px;font-weight:800}
 .sidepill{font-size:13px;font-weight:700;padding:3px 10px;border-radius:8px;white-space:nowrap}
 .sidepill.L{color:var(--bull);background:var(--bull-bg)} .sidepill.S{color:var(--bear);background:var(--bear-bg)}
@@ -130,7 +131,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .exp b{display:block;font-family:var(--mono);font-size:20px;font-weight:700}
 .exp span{font-size:11.5px;font-weight:600}
 .exp.up{background:var(--bull-bg);color:var(--bull)} .exp.down{background:var(--bear-bg);color:var(--bear)} .exp.flat{background:var(--card);color:var(--muted)}
-.lv3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:6px}
+.lv3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);gap:6px}
 .lv3 div{min-width:0}.lv3 .mid{text-align:center}.lv3 .r{text-align:right}
 .lv3 span{display:block;font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:3px}
 .lv3 b{font-family:var(--mono);font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
@@ -149,6 +150,15 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .cfoot .trg{color:var(--fg);font-weight:600}
 .cfoot .st{margin-left:auto}
 .callcard{padding:0;background:none;border:none}
+.callcard .spark{height:120px;margin:0 -4px}
+.lv3 .zr{white-space:nowrap;font-size:clamp(11px,3.3vw,13.5px)}
+.lv3 .zn{display:inline;font-size:11px;font-weight:700;margin-left:4px}
+.zn.in{color:var(--bull)} .zn.late{color:var(--accent)} .zn.risk{color:var(--bear)}
+.rbar .zone.in{background:var(--bull);box-shadow:0 0 0 3px rgba(47,196,141,.25)} .rbar .zone.late{background:var(--accent)} .rbar .zone.risk{background:var(--bear)}
+.rbar .lb.m b{color:var(--fg);font-weight:600}
+.rbar{height:56px}.rbar .ln{top:22px}.rbar .end{top:16px}.rbar .zone{top:20px}.rbar .now{top:31px}
+.rbar .lb.l,.rbar .lb.r{top:0}.rbar .lb.m{top:42px;font-family:inherit;font-size:12px}
+.rbar .lb.m{color:var(--muted)}
 .spark canvas{touch-action:pan-y}
 .chartwrap{position:relative}
 .legend{position:absolute;left:10px;top:8px;z-index:3;font-family:var(--mono);font-size:11.5px;color:var(--muted);pointer-events:none;background:rgba(22,25,30,.8);padding:3px 6px;border-radius:6px}
@@ -245,7 +255,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.12 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.13 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -770,21 +780,21 @@ function tradeBlock(c,s,coin){
   const [zl,zh]=zone(s),za=pos(zl),zb=pos(zh);
   const px=s.done?null:c.last,liveP=px?((px-s.entry)/s.slDist*s.dir)*k:null;
   const box=s.done?{v:retP(s),l:'Result',cl:s.R>0?'up':s.R<0?'down':'flat'}:{v:TR*k,l:'Expected profit',cl:'up'};
-  let note='';
-  if(!s.done){{const z=zoneState(c,s);if(z===0)note=`<div class="zn in">✓ Price is in the ${buy.toLowerCase()} zone</div>`;else if(z===1)note=`<div class="zn out">Price has moved past the ${buy.toLowerCase()} zone. Wait for it to come back, or skip.</div>`;else if(z===-1)note=`<div class="zn out">Price is moving toward the stop loss. Better to skip.</div>`}}
+  const z=s.done?null:zoneState(c,s),zc=z===0?'in':z===1?'late':z===-1?'risk':'';
+  const ztag=z===0?'<span class="zn in">● In zone</span>':z===1?'<span class="zn late">Missed</span>':z===-1?'<span class="zn risk">Near stop</span>':'';
   return `<div class="call ${cls}${s.done?' done':''}">
     <div class="chead"><div class="cl">
-      <div class="cn">${coin?`<h3>${esc(c.base)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span></div>
-      <div class="cv">${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}${coin?` · ${esc(c.name)}`:''}</div></div>
+      <div class="cn">${coin?`<h3>${esc(c.base)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span></div>
+      <div class="cv"><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span><span>${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}</span></div></div>
       <div class="exp ${box.cl}"><b>${fP(box.v,0)}</b><span>${box.l}</span></div></div>
-    <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>${buy} zone</span><b>${zoneTxt(c,s)}</b></div><div class="r"><span>Target</span><b>${P(c,TP)}</b></div></div>
+    <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>${buy} zone ${ztag}</span><b class="zr">${zoneTxt(c,s)}</b></div><div class="r"><span>Target</span><b>${P(c,TP)}</b></div></div>
     <div class="rbar" aria-hidden="true"><div class="ln"></div><div class="end sl"></div><div class="end tp"></div>
-      <div class="zone" style="left:${Math.min(za,zb)}%;width:${Math.max(1.5,Math.abs(zb-za))}%"></div>
+      <div class="zone ${zc}" style="left:${Math.min(za,zb)}%;width:${Math.max(1.5,Math.abs(zb-za))}%"></div>
       ${px?`<div class="now" style="left:${pos(px)}%"></div>`:''}
-      <span class="lb l down">${fP(-k,0)}</span><span class="lb r up">${fP(TR*k,0)}</span></div>
-    ${px?`<div class="ltp">Now <b>${P(c,px)}</b> · <span class="${liveP>=0?'up':'down'}">${fP(liveP)}</span> on this trade</div>`:''}
-    ${note}
-    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span>${s.replay?'From history · ':''}${esc(vfmt(s.t))}</span><span class="st ${st[1]}">${st[0]}</span></div></div>`;
+      <span class="lb l down">${fP(-k,0)}</span>${px?`<span class="lb m" style="left:${clamp(pos(px),14,86)}%">Now <b>${P(c,px)}</b> <span class="${liveP>=0?'up':'down'}">${fP(liveP)}</span></span>`:''}<span class="lb r up">${fP(TR*k,0)}</span></div>
+    ${coin?`<div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
+    <div class="tfrow">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>`:''}
+    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span>${esc(vfmt(s.t))}</span><span class="st ${st[1]}">${st[0]}</span></div></div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
   return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}">${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
@@ -878,7 +888,7 @@ function renderLog(){
   const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}">${l} <span class="ck">✓</span></button>`).join('');
   $('#view').innerHTML=`<div class="sec"><h4>Minimum confidence</h4><div class="subbar">${pills('logconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],mc)}</div>
-  <h4>Show</h4><div class="subbar">${pills('logsrc',[['all','All'],['live','Live only'],['replay','From history']],src)}</div>
+  <h4>Show</h4><div class="subbar">${pills('logsrc',[['all','All'],['live','Live only'],['replay','Before page opened']],src)}</div>
   <p class="note">Each trade's result is the % gained or lost on the margin you put in, at the suggested leverage. <b>Total</b> is the change to your whole account if you risk ${CFG.riskPct}% of it on every trade.</p></div>
   <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
     <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">open ones are under Trades</small></div>
@@ -889,8 +899,8 @@ function renderLog(){
   </div>
   <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg on margin</th><th>Account change</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div>
   <p class="note" style="margin-top:8px">Rows with fewer than about 20 trades are mostly luck. Give it a few days before drawing conclusions.</p></div>
-  <p class="note" style="margin:0 0 10px">Results assume you close the whole position at the target or the stop, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "from history" trades cover the last day and are rebuilt each time the page opens.</p>
-  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(history)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
+  <p class="note" style="margin:0 0 10px">Results assume you close the whole position at the target or the stop, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "before page opened" trades are signals from the last 24 hours, found by replaying recent candles when the page opens, and are rebuilt each time the page opens.</p>
+  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(before page opened)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
   lastKeys='';
 }
 function renderAbout(){
