@@ -259,7 +259,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.14 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.15 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -384,7 +384,8 @@ async function loadUniverse(){
       fund:c?{mcap:c.market_cap,fdv:c.fully_diluted_valuation,circ:c.circulating_supply,total:c.total_supply,max:c.max_supply,vol:c.total_volume,ath:c.ath_change_percentage,p7:c.price_change_percentage_7d_in_currency}:null});
   });
   META.source='Top 100 Binance USDT perpetuals by 24h trading volume';META.cg=!!cg;META.noFund=list.filter(c=>!c.fund).map(c=>c.base);
-  for(const c of list){S[c.sym]=Object.assign(c,{bars:[],h1:[],oi:[],ls:null,funding:null,mark:null,liq:[],chips:[],stat:{},miniTf:'1D'})}
+  for(const c of list){const o=S[c.sym];S[c.sym]=Object.assign(c,{bars:[],h1:[],oi:[],ls:null,funding:null,mark:null,liq:[],chips:[],stat:{},miniTf:'1D'},
+    o?{bars:o.bars||[],h1:o.h1||[],d1:o.d1,oi:o.oi||[],ls:o.ls,top:o.top,funding:o.funding,mark:o.mark,chips:o.chips||[],last:o.last,miniTf:o.miniTf||'1D',stat:o.stat||{}}:{})}
   LIST=list;
 }
 const META={source:'',cg:false,noFund:[]};
@@ -392,11 +393,11 @@ const META={source:'',cg:false,noFund:[]};
 async function loadHistory(){
   let done=0;const n=LIST.length;
   await pool(LIST,6,async c=>{
-    const [k5,k1,kd]=await Promise.all([
-      getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=5m&limit=320`),
-      getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1h&limit=180`),
-      getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=1d&limit=400`).catch(()=>[])]);
-    c.bars=parseK(k5);c.h1=parseK(k1);c.d1=parseK(kd);if(c.bars.length)c.last=c.bars[c.bars.length-1].c;
+    const get=async(old,iv,ms,max)=>{const fresh=old&&old.length>0&&Date.now()-old[old.length-1].t<max*ms*0.8;
+      const r=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=${iv}&limit=${max}`+(fresh?`&startTime=${old[old.length-1].t}`:'')));
+      if(!fresh)return r;const m=new Map(old.map(x=>[x.t,x]));for(const x of r)m.set(x.t,x);return [...m.values()].sort((a,b)=>a.t-b.t).slice(-max)};
+    const [b5,b1,bd]=await Promise.all([get(c.bars,'5m',M5,320),get(c.h1,'1h',H1,180),get(c.d1,'1d',D1,400).catch(()=>c.d1||[])]);
+    c.bars=b5;c.h1=b1;c.d1=bd;c._X=null;if(c.bars.length)c.last=c.bars[c.bars.length-1].c;
     done++;setStatus(`Loading price history ${done}/${n}…`,done/n);
   });
   try{
@@ -750,7 +751,7 @@ function renderBacktest(){
 }
 
 /* ============================== UI ============================== */
-function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(p!=null){bn.hidden=false;bn.className='banner';bn.innerHTML=`<b>Getting live data ready</b><span class="mut">${esc(t)}</span><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div>`}}
+function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(p!=null&&!booted){bn.hidden=false;bn.className='banner';bn.innerHTML=`<b>Getting live data ready</b><span class="mut">${esc(t)}</span><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div>`}}
 function fatal(title,msg){const bn=$('#banner');bn.hidden=false;bn.className='banner err';bn.innerHTML=`<b>${esc(title)}</b>${esc(msg)}`;$('#dot').className='dot err';$('#statusText').textContent=title}
 function setLive(ok,msg){$('#dot').className='dot '+(ok?'live':'err');if(!ok&&msg)$('#statusText').textContent=msg}
 function statusTick(){if(!booted)return;const nxt=M5-(Date.now()%M5);const m=Math.floor(nxt/60000),s=Math.floor(nxt%60000/1000);
@@ -1090,21 +1091,37 @@ $('#q').addEventListener('input',()=>{lastKeys='';render()});
 window.addEventListener('resize',()=>{lastKeys='';scheduleRender()});
 
 /* ============================== boot ============================== */
+const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('pulse',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+  async get(k){try{const db=await this.open();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
+  async set(k,v){try{const db=await this.open();db.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}}};
+function saveSnap(){if(!booted||!LIST.length||!ready)return;try{IDB.set('snap',JSON.stringify({at:Date.now(),meta:META,list:LIST,replay:SIGNALS.filter(s=>s.replay)},(k,v)=>k&&k[0]==='_'?undefined:v))}catch(e){}}
+let ready=false;
+async function restoreSnap(){
+  const raw=await IDB.get('snap');if(!raw)return false;
+  try{const o=JSON.parse(raw);if(!o||Date.now()-o.at>12*H1||!o.list||!o.list.length)return false;
+    for(const c of o.list)S[c.sym]=c;LIST=o.list;Object.assign(META,o.meta||{});
+    const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]&&(s.done||s.tp!=null));
+    SIGNALS=(o.replay||[]).filter(r=>!saved.some(s=>s.sym===r.sym&&s.t===r.t)).concat(saved);
+    for(const c of LIST){try{computeChips(c)}catch(e){}}
+    booted=true;$('#banner').hidden=true;render();return true}catch(e){return false}}
 async function boot(){
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
   if(CFG.alerts)$('#btnAlerts').style.color='var(--accent)';updateBadge();
-  try{await loadUniverse()}catch(e){return}
+  const warm=await restoreSnap();
+  if(warm)$('#statusText').textContent='Showing saved data · fetching new candles…';
+  try{await loadUniverse()}catch(e){if(warm){$('#banner').hidden=true;setLive(false,'Offline · showing saved data')}return}
   setStatus(`Loading price history 0/${LIST.length}…`,0);
   await loadHistory();
   setStatus('Loading open interest, positioning and market sentiment…',1);
   await Promise.all([refreshDerivs(),loadFng()]);
   // drop the in-progress bar's index issues: last bar is forming
   const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]&&(s.done||s.tp!=null));
-  for(const c of LIST)replayCoin(c);
+  SIGNALS=[];for(const c of LIST)replayCoin(c);
   for(const s of saved){SIGNALS=SIGNALS.filter(r=>!(r.replay&&r.sym===s.sym&&r.t===s.t));SIGNALS.push(s);if(!s.done){const b=S[s.sym].bars;for(const x of b)if(x.t>=s.t&&x!==b[b.length-1])resolve(s,x)}}
   for(const c of LIST)computeChips(c);
-  booted=true;$('#banner').hidden=true;
-  connect();render();
+  booted=true;ready=true;$('#banner').hidden=true;
+  connect();render();saveSnap();
+  setInterval(saveSnap,5*60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSnap()});
   setInterval(statusTick,1000);
   setInterval(refreshDerivs,5*60000);
   setInterval(loadFng,30*60000);
