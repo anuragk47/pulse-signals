@@ -261,7 +261,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.16 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.17 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -381,7 +381,7 @@ async function loadUniverse(){
   const list=[];
   top.forEach((x,i)=>{
     const base=x.symbol.replace(/USDT$/,'').replace(/^1000000|^1000|^1M/,'');const c=bySym[base];
-    list.push({sym:x.symbol,base,name:c?c.name:base,rank:i+1,mcRank:c?c.market_cap_rank:null,mult:/^1000000|^1M/.test(x.symbol)?1e6:/^1000/.test(x.symbol)?1000:1,tick:perps[x.symbol].tick,
+    list.push({sym:x.symbol,base,name:x.symbol.replace(/USDT$/,''),rank:i+1,mcRank:c?c.market_cap_rank:null,mult:/^1000000|^1M/.test(x.symbol)?1e6:/^1000/.test(x.symbol)?1000:1,tick:perps[x.symbol].tick,
       chg24:+x.priceChangePercent,qv24:+x.quoteVolume,
       fund:c?{mcap:c.market_cap,fdv:c.fully_diluted_valuation,circ:c.circulating_supply,total:c.total_supply,max:c.max_supply,vol:c.total_volume,ath:c.ath_change_percentage,p7:c.price_change_percentage_7d_in_currency}:null});
   });
@@ -791,7 +791,7 @@ function tradeBlock(c,s,coin){
   const ztag=z===0?'<span class="zn in">● In zone</span>':z===1?'<span class="zn late">Missed</span>':z===-1?'<span class="zn risk">Near stop</span>':'';
   return `<div class="call ${cls}${s.done?' done':''}">
     <div class="chead"><div class="cl">
-      <div class="cn">${coin?`<h3>${esc(c.base)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span></div>
+      <div class="cn">${coin?`<h3>${esc(c.name)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span></div>
       <div class="cv"><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span><span>${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}</span></div></div>
       <div class="exp ${box.cl}"><b>${fP(box.v,0)}</b><span>${box.l}</span></div></div>
     <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>${buy} zone ${ztag}</span><b class="zr">${zoneTxt(c,s)}</b></div><div class="r"><span>Target</span><b>${P(c,TP)}</b></div></div>
@@ -812,7 +812,7 @@ function cardHtml(c){
   return `<article class="card" data-sym="${esc(c.sym)}" tabindex="0">
     <div class="ctop"><div class="cname"><h3>${esc(c.name)}</h3>
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
-      <div class="cmeta">${metaLine(c)}${c.mult>1?` · price per ${c.mult.toLocaleString()} ${esc(c.base)}`:''}</div></div>
+      <div class="cmeta">${metaLine(c)}</div></div>
       <button class="iconbtn watch" data-watch="${esc(c.sym)}" aria-pressed="${WATCH.has(c.sym)}" aria-label="Add to watchlist">${ICON_BM}</button></div>
     <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
     <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
@@ -964,7 +964,7 @@ function openSheet(sym,sigId){
     <div class="sec"><h4>Why this signal</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)}</b>${esc(t.why)}</div>`).join('')}</div></div>
     <div class="sec"><h4>Confidence: ${grade(s.conf)} (${s.conf} / 100)</h4><div class="pros"><div class="group"><h5 class="up">Supports the trade</h5>${li(pro,'b')}</div><div class="group"><h5 class="down">Against the trade</h5>${li(con,'s')}</div></div></div>`}
   else plan=`<div class="sec"><div class="banner">No trade on this coin right now. Here's everything we track for it.</div></div>`;
-  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>${esc(c.name)} <span class="mut" style="font-size:14px">${esc(c.sym)}</span></h3>
+  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>${esc(c.name)}</h3>
      <div class="cprice"><span class="p num" id="shPrice">${P(c,c.last)}</span><span class="ch num ${c.chg24>=0?'up':'down'}">${pct(c.chg24)}</span><span class="lbl">24h</span></div>
      <div class="cmeta">${metaLine(c)} · 24h volume ${usd(c.qv24)}</div></div>
      <button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
