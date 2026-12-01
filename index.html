@@ -116,6 +116,43 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .levels div{min-width:0}
 .levels span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700}
 .levels b{font-family:var(--mono);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.call{border-radius:18px;padding:14px 14px 12px;display:grid;gap:12px;background:var(--card2);border:1px solid var(--line2)}
+.call.done{opacity:.8}
+.chead{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.chead .cl{min-width:0;display:grid;gap:6px}
+.chead .cn{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chead h3{margin:0;font-size:19px;font-weight:800}
+.sidepill{font-size:13px;font-weight:700;padding:3px 10px;border-radius:8px;white-space:nowrap}
+.sidepill.L{color:var(--bull);background:var(--bull-bg)} .sidepill.S{color:var(--bear);background:var(--bear-bg)}
+.chead .cv{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+.chead .cv .gr{margin-left:0}
+.exp{flex:none;text-align:center;border-radius:12px;padding:7px 12px;min-width:104px}
+.exp b{display:block;font-family:var(--mono);font-size:20px;font-weight:700}
+.exp span{font-size:11.5px;font-weight:600}
+.exp.up{background:var(--bull-bg);color:var(--bull)} .exp.down{background:var(--bear-bg);color:var(--bear)} .exp.flat{background:var(--card);color:var(--muted)}
+.lv3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:6px}
+.lv3 div{min-width:0}.lv3 .mid{text-align:center}.lv3 .r{text-align:right}
+.lv3 span{display:block;font-size:11.5px;color:var(--muted);font-weight:600;margin-bottom:3px}
+.lv3 b{font-family:var(--mono);font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.rbar{position:relative;height:44px;margin:0 4px}
+.rbar .ln{position:absolute;left:0;right:0;top:12px;height:3px;border-radius:2px;background:linear-gradient(90deg,rgba(240,97,109,.55),var(--line2) 30%,var(--line2) 70%,rgba(47,196,141,.55))}
+.rbar .end{position:absolute;top:6px;width:5px;height:15px;border-radius:3px}
+.rbar .end.sl{left:-2px;background:var(--bear)} .rbar .end.tp{right:-2px;background:var(--bull)}
+.rbar .zone{position:absolute;top:10px;height:7px;border-radius:4px;background:#c9ced6}
+.rbar .t1{position:absolute;top:7px;width:3px;height:13px;border-radius:2px;background:var(--bull);transform:translateX(-50%)}
+.rbar .now{position:absolute;top:21px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid #6c8cff;transform:translateX(-50%)}
+.rbar .lb{position:absolute;top:30px;font-size:11px;font-family:var(--mono);white-space:nowrap}
+.rbar .lb.l{left:0}.rbar .lb.r{right:0}.rbar .lb.m{transform:translateX(-50%)}
+.ltp{text-align:center;font-size:13px;color:var(--muted)}
+.ltp b{color:var(--fg);font-family:var(--mono);font-weight:600}
+.cfoot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.cfoot .trg{color:var(--fg);font-weight:600}
+.cfoot .st{margin-left:auto}
+.callcard{padding:0;background:none;border:none}
+.spark canvas{touch-action:pan-y}
+.chartwrap{position:relative}
+.legend{position:absolute;left:10px;top:8px;z-index:3;font-family:var(--mono);font-size:11.5px;color:var(--muted);pointer-events:none;background:rgba(22,25,30,.8);padding:3px 6px;border-radius:6px}
+.legend b{color:var(--fg);font-weight:600}
 .tfoot{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
 .st{font-weight:700;font-size:11.5px;padding:2px 8px;border-radius:6px;background:var(--card2);color:var(--fg);letter-spacing:.03em}
 .st.win{background:var(--bull);color:#06291c} .st.loss{background:var(--bear);color:#3a0a0f} .st.open{background:var(--accent);color:#2c2104}
@@ -215,7 +252,7 @@ h1 small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-01.10 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-01.11 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -666,7 +703,7 @@ async function runBacktest(){
       if(b.length>400){const X=series(b),list=[];
         for(let i=110;i<b.length-1;i++){if(b[i].t<start)continue;const tr=evalBar(o,X,i,false);if(!tr.length)continue;
           const s=makeSignal(o,X,i,tr,true,null,list);if(!s)continue;for(let j=i+1;j<b.length;j++){resolve(s,b[j]);if(s.done)break}}
-        for(const s of list)trades.push({sym:s.sym,base:o.base,dir:s.dir,t:s.t,conf:s.conf,trig:s.trigs.map(x=>x.key),status:s.status,R:s.R,endT:s.endT,done:s.done,entry:s.entry,lev:s.lev,ag:s.agree,an:s.against})}
+        for(const s of list)trades.push({sym:s.sym,base:o.base,dir:s.dir,t:s.t,conf:s.conf,trig:s.trigs.map(x=>x.key),status:s.status,R:s.R,endT:s.endT,done:s.done,entry:s.entry,lev:s.lev,slPct:s.slPct,ag:s.agree,an:s.against})}
       btRun.done++;render();await sleep(0);
     }
     BT={at:Date.now(),days,coins:coins.length,start,end,trades};
@@ -675,11 +712,11 @@ async function runBacktest(){
   }catch(e){if(e.message!=='cancelled')toast('Backtest stopped: '+e.message+'. Try fewer coins or fewer days.')}
   BTREF=null;btRun=null;render();
 }
-function groupTable(title,rows){return `<div class="sec" style="margin-bottom:14px"><h4>${title}</h4><div class="tablewrap"><table class="hist"><thead><tr><th></th><th>Closed</th><th>Win rate</th><th>Avg result</th><th>Total</th></tr></thead><tbody>${rows.map(([l,arr])=>{const q=perf(arr);return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div></div>`}
+function groupTable(title,rows){return `<div class="sec" style="margin-bottom:14px"><h4>${title}</h4><div class="tablewrap"><table class="hist"><thead><tr><th></th><th>Closed</th><th>Win rate</th><th>Avg on margin</th><th>Account change</th></tr></thead><tbody>${rows.map(([l,arr])=>{const q=perf(arr);return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div></div>`}
 function renderBacktest(){
   lastKeys='';
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}"${btRun?' disabled':''}>${l} <span class="ck">✓</span></button>`).join('');
-  let h=`<div class="banner">See how the signals would have done in the past. This downloads price history from Binance and replays every 5-minute candle with the same rules. It takes 2 to 6 minutes, so keep the page open.<br><span class="mut">Only technical signals and the Bitcoin trend have free history, so confidence scores run lower than live and three triggers (new money, crowded trade, forced selling) can't be tested. Fees aren't included. R is the amount risked per trade.</span></div>
+  let h=`<div class="banner">See how the signals would have done in the past. This downloads price history from Binance and replays every 5-minute candle with the same rules. It takes 2 to 6 minutes, so keep the page open.<br><span class="mut">Only technical signals and the Bitcoin trend have free history, so confidence scores run lower than live and three triggers (new money, crowded trade, forced selling) can't be tested. Fees aren't included. Results are % on margin at the suggested leverage.</span></div>
   <div class="sec"><h4>Coins</h4><div class="subbar">${pills('btcoins',[[20,'Top 20'],[50,'Top 50'],[100,'Top 100']],BTCFG.coins)}</div>
   <h4>Period</h4><div class="subbar">${pills('btdays',[[7,'7 days'],[14,'14 days'],[30,'30 days']],BTCFG.days)}</div>
   <div style="display:flex;gap:10px;margin:4px 0 16px">${btRun?`<button class="btn ghost" id="btCancel">Stop</button>`:`<button class="btn" id="btRun">${BT?'Run again':'Run backtest'}</button>`}</div></div>`;
@@ -691,9 +728,9 @@ function renderBacktest(){
     <div class="subbar">${pills('btconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],BTCFG.conf)}</div></div>
     <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
       <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">${(P1.n/BT.days).toFixed(1)} per day</small></div>
-      <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">result above 0R</small></div>
-      <div class="stat"><span>Avg result</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
-      <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.tp2} hit target 2 · ${P1.sl} stopped out</small></div>
+      <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">trades that made money</small></div>
+      <div class="stat"><span>Avg return</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
+      <div class="stat"><span>Account change</span><b class="${P1.tot>=0?'up':'down'}">${P1.n?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">at ${CFG.riskPct}% risk per trade · ${P1.tp2} hit target 2 · ${P1.sl} stopped out</small></div>
       <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">per trade</small></div>
     </div>`;
     const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
@@ -705,7 +742,7 @@ function renderBacktest(){
     const cr=Object.entries(coinsBy).filter(([,a])=>a.length>=3).map(([k,a])=>[k,a,perf(a).tot]).sort((a,b)=>b[2]-a[2]);
     if(cr.length>=6)h+=groupTable('Best and worst coins (3+ trades)',cr.slice(0,5).concat(cr.slice(-5)).map(([k,a])=>[esc(k),a]));
     const list=xs.slice().sort((a,b)=>b.t-a.t).slice(0,200);
-    h+=`<div class="sec"><h4>Trades${xs.length>200?' (latest 200)':''}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th></tr></thead><tbody>${list.map(s=>`<tr><td>${esc(new Date(s.t).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(s.base)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fR(s.R)}</td><td class="num">~${dur((s.endT||s.t)+M5-s.t)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trig.map(t=>TRIG[t].name).join(' + '))}</td><td class="num">${s.conf}</td></tr>`).join('')}</tbody></table></div></div>`;
+    h+=`<div class="sec"><h4>Trades${xs.length>200?' (latest 200)':''}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Opened</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th></tr></thead><tbody>${list.map(s=>`<tr><td>${esc(new Date(s.t).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</td><td>${esc(s.base)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">~${dur((s.endT||s.t)+M5-s.t)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trig.map(t=>TRIG[t].name).join(' + '))}</td><td class="num">${s.conf}</td></tr>`).join('')}</tbody></table></div></div>`;
   }else if(!btRun)h+=`<div class="empty">No backtest yet. Pick coins and a period, then tap Run backtest.</div>`;
   $('#view').innerHTML=h;
 }
@@ -730,49 +767,66 @@ function activeSig(sym){const a=SIGNALS.filter(s=>s.sym===sym);a.sort((x,y)=>y.t
 function openSig(sym){return SIGNALS.filter(s=>s.sym===sym&&!s.done).sort((a,b)=>b.t-a.t)[0]||null}
 function zone(s){const a=s.entry-s.dir*0.3*s.slDist,b=s.entry+s.dir*0.2*s.slDist;return [Math.min(a,b),Math.max(a,b)]}
 function zoneState(c,s){if(!s||s.status!=='open'||!c.last)return null;const [lo,hi]=zone(s);if(c.last>=lo&&c.last<=hi)return 0;return (c.last>hi?1:-1)*s.dir}
-function zoneTxt(c,s){const [lo,hi]=zone(s);return P(c,lo)+' – '+P(c,hi)}
+function zoneTxt(c,s){const [lo,hi]=zone(s);return P(c,lo)+'\u00a0– '+P(c,hi)}
 function zoneRR(s,px){const risk=Math.abs(px-s.sl),rew=Math.abs(s.tp1-px);return risk>0?rew/risk:0}
-function fRA(R){return R==null||isNaN(R)?'–':`${R>=0?'+':''}${R.toFixed(2)}R (${R>=0?'+':''}${(R*CFG.riskPct).toFixed(1)}% of account)`}
+function kPct(s){return (s.slPct&&s.lev?s.slPct*s.lev:CFG.marginLoss/100)*100}
+function retP(s){return s.R==null||isNaN(s.R)?NaN:s.R*kPct(s)}
+const fP=(x,d)=>x==null||isNaN(x)?'–':(x>=0?'+':'−')+Math.abs(x).toFixed(d==null?(Math.abs(x)>=100?0:1):d)+'%';
+function vfmt(t){return new Date(t).toLocaleString([], {day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}
 function counts(c){let b=0,s=0;for(const x of c.chips){if(x.tone>0)b++;else if(x.tone<0)s++}return {b,s}}
 function sumLine(c){const {b,s}=counts(c);if(!b&&!s)return '<span class="mut">Nothing stands out right now</span>';
   const parts=[];if(b)parts.push(`<span class="up">${b} bullish</span>`);if(s)parts.push(`<span class="down">${s} bearish</span>`);return `<span>${parts.join(' · ')}</span>`}
 
-function tradeBlock(c,s,compact){
-  const st=STATUS[s.status],cls=s.dir>0?'L':'S',buy=s.dir>0?'Buy':'Sell';
-  const live=!s.done&&c.last?((c.last-s.entry)/s.slDist*s.dir):null;
-  const res=s.R!=null?`Result ${fRA(s.R)}`:live!=null?`Now ${live>=0?'+':''}${live.toFixed(2)}R`:'';
+function tradeBlock(c,s,coin){
+  const st=STATUS[s.status],cls=s.dir>0?'L':'S',buy=s.dir>0?'Buy':'Sell',k=kPct(s);
+  const span=s.tp2-s.sl,pos=p=>clamp((p-s.sl)/span,0,1)*100;
+  const [zl,zh]=zone(s),za=pos(zl),zb=pos(zh);
+  const px=s.done?null:c.last,liveP=px?((px-s.entry)/s.slDist*s.dir)*k:null;
+  const box=s.done?{v:retP(s),l:'Result',cl:s.R>0?'up':s.R<0?'down':'flat'}:{v:2.25*k,l:'Expected profit',cl:'up'};
   let note='';
   if(!s.done){if(s.status==='tp1')note=`<div class="zn out">Target 1 already hit. Too late to enter.</div>`;
     else{const z=zoneState(c,s);if(z===0)note=`<div class="zn in">✓ Price is in the ${buy.toLowerCase()} zone</div>`;else if(z===1)note=`<div class="zn out">Price has moved past the ${buy.toLowerCase()} zone. Wait for it to come back, or skip.</div>`;else if(z===-1)note=`<div class="zn out">Price is moving toward the stop loss. Better to skip.</div>`}}
-  return `<div class="trade ${cls}${s.done?' done':''}">
-    <div class="thead"><span class="side">${s.dir>0?'LONG':'SHORT'}</span><span class="lev">${s.lev}x</span><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span></div>
-    <div class="trig">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</div>
-    <div class="levels"><div class="ez"><span>${buy} zone</span><b>${zoneTxt(c,s)}</b></div><div><span>Stop loss</span><b class="down">${P(c,s.sl)}</b></div><div><span>Target 1</span><b class="up">${P(c,s.tp1)}</b></div><div><span>Target 2</span><b class="up">${P(c,s.tp2)}</b></div></div>
+  return `<div class="call ${cls}${s.done?' done':''}">
+    <div class="chead"><div class="cl">
+      <div class="cn">${coin?`<h3>${esc(c.base)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span></div>
+      <div class="cv">${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}${coin?` · ${esc(c.name)}`:''}</div></div>
+      <div class="exp ${box.cl}"><b>${fP(box.v,0)}</b><span>${box.l}</span></div></div>
+    <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>${buy} zone</span><b>${zoneTxt(c,s)}</b></div><div class="r"><span>Target 2</span><b>${P(c,s.tp2)}</b></div></div>
+    <div class="rbar" aria-hidden="true"><div class="ln"></div><div class="end sl"></div><div class="end tp"></div>
+      <div class="zone" style="left:${Math.min(za,zb)}%;width:${Math.max(1.5,Math.abs(zb-za))}%"></div>
+      <div class="t1" style="left:${pos(s.tp1)}%"></div>
+      ${px?`<div class="now" style="left:${pos(px)}%"></div>`:''}
+      <span class="lb l down">${fP(-k,0)}</span><span class="lb m up" style="left:${pos(s.tp1)}%">T1 ${fP(1.5*k,0)}</span><span class="lb r up">${fP(3*k,0)}</span></div>
+    ${px?`<div class="ltp">Now <b>${P(c,px)}</b> · <span class="${liveP>=0?'up':'down'}">${fP(liveP)}</span> on this trade</div>`:''}
     ${note}
-    <div class="tfoot"><span class="st ${st[1]}">${st[0]}</span><span>${s.replay?'From history · ':''}${esc(ago(s.t))}${res?' · '+res:''}</span></div></div>`;
+    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</span><span>${s.replay?'From history · ':''}${esc(vfmt(s.t))}</span><span class="st ${st[1]}">${st[0]}</span></div></div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
   return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}">${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
 
 function cardHtml(c){
   const s=view==='signals'?openSig(c.sym):activeSig(c.sym);const ch=c.chg24;
+  if(view==='signals'&&s)return `<article class="card callcard" data-sym="${esc(c.sym)}" tabindex="0">${tradeBlock(c,s,true)}</article>`;
   return `<article class="card" data-sym="${esc(c.sym)}" tabindex="0">
     <div class="ctop"><div class="cname"><h3>${esc(c.name)}</h3>
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
       <div class="cmeta">${metaLine(c)}${c.mult>1?` · price per ${c.mult.toLocaleString()} ${esc(c.base)}`:''}</div></div>
       <button class="iconbtn watch" data-watch="${esc(c.sym)}" aria-pressed="${WATCH.has(c.sym)}" aria-label="Add to watchlist">${ICON_BM}</button></div>
     <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
-    <div class="tfrow">${['4H','1D','7D'].map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
+    <div class="tfrow">${['1H','4H','1D','7D','1M','3M','1Y'].map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
     ${s?tradeBlock(c,s):''}
     <div class="sumline">${ICON_SPARK}${sumLine(c)}</div>
     ${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},5)}</div>`:''}
   </article>`;
 }
 
-function drawSpark(cv,c){
+const MINI={'1H':['b',12],'4H':['b',48],'1D':['b',288],'7D':['h',168],'1M':['d',30],'3M':['d',90],'1Y':['d',365]};
+function drawSpark(cv,c,hi){
   const r=cv.getBoundingClientRect();if(!r.width)return;const dpr=window.devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
-  let pts;if(c.miniTf==='7D')pts=c.h1.slice(-168).map(x=>[x.t,x.c]);else{const n=c.miniTf==='4H'?48:288;pts=c.bars.slice(-n).map(x=>[x.t,x.c])}
-  if(c.miniTf==='7D'&&c.last)pts.push([Date.now(),c.last]);
+  const [src,n]=MINI[c.miniTf]||MINI['1D'];const arr=src==='b'?c.bars:src==='h'?c.h1:(c.d1||[]);
+  let pts=arr.slice(-n).map(x=>[x.t,x.c]);
+  if(src!=='b'&&c.last&&pts.length)pts.push([Date.now(),c.last]);
+  cv._pts=pts;
   if(pts.length<2)return;const W=r.width,H=r.height,pt=26,pb=22;
   let mn=Infinity,mx=-Infinity,imn=0,imx=0;pts.forEach((p,i)=>{if(p[1]<mn){mn=p[1];imn=i}if(p[1]>mx){mx=p[1];imx=i}});const rng=mx-mn||mx*0.001||1;
   const X=i=>6+(W-12)*i/(pts.length-1),Y=v=>pt+(H-pt-pb)*(1-(v-mn)/rng);
@@ -785,8 +839,13 @@ function drawSpark(cv,c){
     g.fillStyle=bg;rr(g,lx,ly,tw,19,9.5);g.fill();g.fillStyle=fg;g.fillText(txt,lx+7,ly+13.5);g.fillStyle='#d8dde4';g.beginPath();g.arc(x,y,2.6,0,7);g.fill()};
   label(imx,mx,'#2a2f37','#eceef1',true);label(imn,mn,'#2a2f37','#eceef1',false);
   if(pts.length-1!==imx&&pts.length-1!==imn)label(pts.length-1,pts[pts.length-1][1],up?'#178a63':'#b43a45','#fff',true);
-  g.fillStyle='#5d6470';g.font='11px "Manrope",sans-serif';const f=t=>new Date(t).toLocaleString([], c.miniTf==='7D'?{day:'numeric',month:'short'}:{hour:'2-digit',minute:'2-digit'});
+  g.fillStyle='#5d6470';g.font='11px "Manrope",sans-serif';const f=t=>new Date(t).toLocaleString([], c.miniTf==='1Y'?{month:'short',year:'2-digit'}:src==='b'?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'});
   g.fillText(f(pts[0][0]),2,H-5);const e=f(pts[pts.length-1][0]);g.fillText(e,W-g.measureText(e).width-2,H-5);
+  if(hi!=null&&pts[hi]){const x=X(hi),y=Y(pts[hi][1]);g.strokeStyle='rgba(216,221,228,.5)';g.setLineDash([3,3]);g.beginPath();g.moveTo(x,pt-6);g.lineTo(x,H-pb);g.stroke();g.setLineDash([]);
+    g.fillStyle='#fff';g.beginPath();g.arc(x,y,4,0,7);g.fill();
+    const ch=(pts[hi][1]/pts[0][1]-1)*100,t1=P(c,pts[hi][1])+'  '+(ch>=0?'+':'')+ch.toFixed(2)+'%',t2=new Date(pts[hi][0]).toLocaleString([], src==='d'?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    g.font='600 12px "JetBrains Mono",monospace';const tw=Math.max(g.measureText(t1).width,g.measureText(t2).width)+16;const lx=clamp(x-tw/2,0,W-tw);
+    g.fillStyle='#2a2f37';rr(g,lx,0,tw,38,8);g.fill();g.fillStyle=ch>=0?'#2fc48d':'#f0616d';g.fillText(t1,lx+8,15);g.fillStyle='#aab1bb';g.font='11px "Manrope",sans-serif';g.fillText(t2,lx+8,31)}
 }
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 
@@ -812,21 +871,21 @@ function render(){
   if(keys!==lastKeys||!v.querySelector('.grid')){v.innerHTML=`<div class="grid">${xs.slice(0,120).map(cardHtml).join('')}</div>`;lastKeys=keys}
   else{for(const c of xs.slice(0,120)){const el=v.querySelector(`.card[data-sym="${c.sym}"]`);if(!el)continue;const tmp=document.createElement('div');tmp.innerHTML=cardHtml(c);const ne=tmp.firstElementChild;
     // replace everything except the canvas to avoid flicker
-    const keep=el.querySelector('.spark');ne.querySelector('.spark').replaceWith(keep);if(el.classList.contains('flash'))ne.classList.add('flash');el.replaceWith(ne)}}
-  v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const key=c.miniTf+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv.dataset.k!==key||c.miniTf==='4H'){cv.dataset.k=key;drawSpark(cv,c)}});
+    const keep=el.querySelector('.spark'),ns=ne.querySelector('.spark');if(keep&&ns)ns.replaceWith(keep);if(el.classList.contains('flash'))ne.classList.add('flash');el.replaceWith(ne)}}
+  v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const key=c.miniTf+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv._hi!=null)return;if(cv.dataset.k!==key||c.miniTf==='4H'||c.miniTf==='1H'){cv.dataset.k=key;drawSpark(cv,c)}});
 }
 function renderSubbar(){const el=$('#subbar');if(view!=='signals'||!booted){el.hidden=true;return}el.hidden=false;
   const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length,all=LIST.filter(c=>openSig(c.sym)).length;
   el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">Ready to enter (${n}) <span class="ck">✓</span></button>`}
 function renderStats(){
   const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length;
-  const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+s.R,0)/closed.length:NaN;
-  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Ready to enter</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg result</span><b class="${avgR>=0?'up':'down'}">${isNaN(avgR)?'–':(avgR>=0?'+':'')+avgR.toFixed(2)+'R'}</b></div>`;
+  const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN;
+  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Ready to enter</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg return</span><b class="${avgR>=0?'up':'down'}">${fP(avgR)}</b></div>`;
 }
-function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0),dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
-  return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:cl.length?tot/cl.length:NaN,tot,dur:cl.length?dt/cl.length:NaN,
+function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0)*CFG.riskPct,avgP=cl.length?cl.reduce((a,s)=>a+retP(s),0)/cl.length:NaN,dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
+  return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:avgP,tot,dur:cl.length?dt/cl.length:NaN,
     sl:cl.filter(s=>s.status==='sl').length,tp2:cl.filter(s=>s.status==='tp2').length}}
-const fR=x=>isNaN(x)?'–':(x>=0?'+':'')+x.toFixed(2)+'R', fW=x=>isNaN(x)?'–':Math.round(x*100)+'%';
+const fR=x=>fP(x), fW=x=>isNaN(x)?'–':Math.round(x*100)+'%';
 function renderLog(){
   const mc=CFG.logConf||0,src=CFG.logSrc||'all';
   const base=SIGNALS.filter(s=>s.done&&(src==='all'||(src==='live'?!s.replay:s.replay)));
@@ -835,18 +894,18 @@ function renderLog(){
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}">${l} <span class="ck">✓</span></button>`).join('');
   $('#view').innerHTML=`<div class="sec"><h4>Minimum confidence</h4><div class="subbar">${pills('logconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],mc)}</div>
   <h4>Show</h4><div class="subbar">${pills('logsrc',[['all','All'],['live','Live only'],['replay','From history']],src)}</div>
-  <p class="note">R is the amount you risk on a trade. +1R means you made what you risked, −1R means you lost it. At ${CFG.riskPct}% risk per trade, 1R is ${CFG.riskPct}% of your account.</p></div>
+  <p class="note">Each trade's result is the % gained or lost on the margin you put in, at the suggested leverage. <b>Total</b> is the change to your whole account if you risk ${CFG.riskPct}% of it on every trade.</p></div>
   <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
     <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">open ones are under Trades</small></div>
-    <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">result above 0R</small></div>
-    <div class="stat"><span>Avg result</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per closed trade</small></div>
-    <div class="stat"><span>Total</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`${P1.tp2} hit target 2 · ${P1.sl} stopped`:'none yet'}</small></div>
+    <div class="stat"><span>Win rate</span><b>${fW(P1.win)}</b><small class="mut" style="display:block;font-size:12px">trades that made money</small></div>
+    <div class="stat"><span>Avg return</span><b class="${P1.avg>=0?'up':'down'}">${fR(P1.avg)}</b><small class="mut" style="display:block;font-size:12px">per closed trade</small></div>
+    <div class="stat"><span>Account change</span><b class="${P1.tot>=0?'up':'down'}">${P1.closed?fR(P1.tot):'–'}</b><small class="mut" style="display:block;font-size:12px">${P1.closed?`at ${CFG.riskPct}% risk per trade · ${P1.tp2} hit target 2 · ${P1.sl} stopped`:'none yet'}</small></div>
     <div class="stat"><span>Avg time open</span><b>${isNaN(P1.dur)?'–':dur(P1.dur)}</b><small class="mut" style="display:block;font-size:12px">closed trades</small></div>
   </div>
-  <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg result</th><th>Total</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div>
+  <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg on margin</th><th>Account change</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div>
   <p class="note" style="margin-top:8px">Rows with fewer than about 20 trades are mostly luck. Give it a few days before drawing conclusions.</p></div>
   <p class="note" style="margin:0 0 10px">Results assume you take half off at target 1 and move the stop to entry, close the rest at target 2, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "from history" trades cover the last day and are rebuilt each time the page opens.</p>
-  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(history)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${s.R==null?'–':(s.R>=0?'+':'')+s.R.toFixed(2)+'R'}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
+  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(history)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
   lastKeys='';
 }
 function renderAbout(){
@@ -865,7 +924,7 @@ function renderAbout(){
   <p><b>Target 1 and Target 2.</b> Target 1 is 1.5x what you risk and target 2 is 3x. Take half off at target 1 and move the stop to your entry, so the rest can't lose.</p>
   <p><b>Leverage.</b> The most that keeps a stop-out under ${CFG.marginLoss}% of your margin, capped at ${CFG.maxLev}x (${CFG.maxLevSmall}x for less-traded coins).</p>
   <p><b>Confidence.</b> High (75+), Medium (60 to 74) or Low. It goes up when other signals agree with the trade and down when they disagree. Tap a trade to see exactly what supports it and what's against it.</p>
-  <p><b>R.</b> The amount you risk on one trade. +2R means you made twice what you risked, −1R means you lost it. At ${CFG.riskPct}% risk per trade, 1R is ${CFG.riskPct}% of your account.</p>
+  <p><b>Expected profit and results.</b> Shown as % of the margin you put in, at the suggested leverage. Expected profit assumes you take half off at target 1 and the rest at target 2. The bar under each trade runs from the stop loss (red, left) to target 2 (green, right). The grey block is the entry zone and the blue arrow is the current price.</p>
   <h4>What starts a trade</h4>
   ${T.map(([k,t])=>`<p><b>${esc(TRIG[k].name)}.</b> ${esc(t)}</p>`).join('')}
   <h4>What raises or lowers confidence</h4><p>Every trade starts at 40 (plus 10 for each extra trigger). Each signal below adds its points when it agrees with the trade and subtracts them when it disagrees. Green chips on a card are bullish, red are bearish.</p>
@@ -878,7 +937,7 @@ function renderAbout(){
 /* ============================== detail sheet ============================== */
 let chart=null,cSeries=null,vSeries=null,chartWS=null,priceLines=[],chartReq=0;
 const TZ=new Date().getTimezoneOffset()*60;
-const TFMS={'1m':6e4,'5m':3e5,'15m':9e5,'1h':36e5,'4h':144e5,'1d':864e5};
+const TFMS={'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'12h':432e5,'1d':864e5,'1w':6048e5};
 function openSheet(sym,sigId){
   const c=S[sym];if(!c)return;sheetSym=sym;
   const sigs=SIGNALS.filter(s=>s.sym===sym).sort((a,b)=>b.t-a.t);
@@ -896,7 +955,7 @@ function openSheet(sym,sigId){
       <div><span>Margin needed</span><b>${usd(margin)}</b><small>at ${s.lev}x leverage</small></div>
       <div><span>Stop loss distance</span><b>${(s.slPct*100).toFixed(2)}%</b><small>from the signal price</small></div>
     </div>
-    <p class="note" style="margin-top:10px"><b style="color:var(--fg)">How to trade it:</b> ${buy==='buy'?'Buy':'Sell'} anywhere in the zone ${zoneTxt(c,s)} and set the stop loss at ${P(c,s.sl)}. Take half off at target 1 (${P(c,s.tp1)}, about ${Math.min(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)} to ${Math.max(...zone(s).map(x=>zoneRR(s,x))).toFixed(1)}x what you risk) and move the stop to your entry. Let the rest run to target 2 (${P(c,s.tp2)}). Close anything left after 24 hours. Change account size and risk in settings.</p></div>
+    <p class="note" style="margin-top:10px"><b style="color:var(--fg)">How to trade it:</b> ${buy==='buy'?'Buy':'Sell'} anywhere in the zone ${zoneTxt(c,s)} and set the stop loss at ${P(c,s.sl)}. Take half off at target 1 (${P(c,s.tp1)}, ${fP(1.5*kPct(s),0)} on margin) and move the stop to your entry. Let the rest run to target 2 (${P(c,s.tp2)}, ${fP(3*kPct(s),0)}). A stop-out loses about ${fP(kPct(s),0).replace('+','')} of margin. Close anything left after 24 hours. Change account size and risk in settings.</p></div>
     <div class="sec"><h4>Why this signal</h4><div class="why">${s.trigs.map(t=>`<div class="item"><b>${esc(TRIG[t.key].name)}</b>${esc(t.why)}</div>`).join('')}</div></div>
     <div class="sec"><h4>Confidence: ${grade(s.conf)} (${s.conf} / 100)</h4><div class="pros"><div class="group"><h5 class="up">Supports the trade</h5>${li(pro,'b')}</div><div class="group"><h5 class="down">Against the trade</h5>${li(con,'s')}</div></div></div>`}
   else plan=`<div class="sec"><div class="banner">No trade on this coin right now. Here's everything we track for it.</div></div>`;
@@ -905,10 +964,10 @@ function openSheet(sym,sigId){
      <div class="cmeta">${metaLine(c)} · 24h volume ${usd(c.qv24)}</div></div>
      <button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
    <div class="sbody">
-     <div><div class="tfrow" style="margin-bottom:8px">${Object.keys(TFMS).map(t=>`<button class="pill" data-tf="${t}" aria-pressed="${t===sheetTf}">${t} <span class="ck">✓</span></button>`).join('')}</div><div id="chart"></div></div>
+     <div><div class="tfrow" style="margin-bottom:8px">${Object.keys(TFMS).map(t=>`<button class="pill" data-tf="${t}" aria-pressed="${t===sheetTf}">${t} <span class="ck">✓</span></button>`).join('')}</div><div class="chartwrap"><div class="legend" id="lgd"></div><div id="chart"></div></div><p class="note" style="margin:6px 2px 0;font-size:12px">Drag across the chart to see any candle. Pinch or scroll to zoom, swipe sideways for older candles.</p></div>
      ${plan}
      <div class="sec"><h4>Everything we track for ${esc(c.base)}</h4><div class="groups">${Object.keys(GROUPS).map(g=>`<div class="group"><h5>${GROUPS[g]}</h5>${groups[g].length?`<ul>${groups[g].map(x=>`<li><i class="${x.tone>0?'b':x.tone<0?'s':''}"></i><span><b>${esc(x.label)}.</b> <span class="mut">${esc(x.detail)}</span></span></li>`).join('')}</ul>`:`<span class="mut" style="font-size:13px">Nothing stands out right now.</span>`}</div>`).join('')}</div></div>
-     ${sigs.length?`<div class="sec"><h4>Past signals for ${esc(c.base)}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Time</th><th>Side</th><th>Signal</th><th>Result</th><th>Time open</th><th>Status</th><th>Entry</th></tr></thead><tbody>${sigs.map(x=>`<tr data-sig2="${esc(x.id)}" style="cursor:pointer"><td>${esc(new Date(x.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</td><td class="${x.dir>0?'up':'down'}">${x.dir>0?'Long':'Short'}</td><td>${esc(x.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num ${x.R>0?'up':x.R<0?'down':''}">${x.R==null?'–':(x.R>=0?'+':'')+x.R.toFixed(2)+'R'}</td><td class="num">${openFor(x)}</td><td>${STATUS[x.status][0]}</td><td class="num">${P(c,x.entry)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
+     ${sigs.length?`<div class="sec"><h4>Past signals for ${esc(c.base)}</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Time</th><th>Side</th><th>Signal</th><th>Result</th><th>Time open</th><th>Status</th><th>Entry</th></tr></thead><tbody>${sigs.map(x=>`<tr data-sig2="${esc(x.id)}" style="cursor:pointer"><td>${esc(new Date(x.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</td><td class="${x.dir>0?'up':'down'}">${x.dir>0?'Long':'Short'}</td><td>${esc(x.trigs.map(t=>TRIG[t.key].name).join(' + '))}</td><td class="num ${x.R>0?'up':x.R<0?'down':''}">${fP(retP(x))}</td><td class="num">${openFor(x)}</td><td>${STATUS[x.status][0]}</td><td class="num">${P(c,x.entry)}</td></tr>`).join('')}</tbody></table></div></div>`:''}
      <p class="disc" style="padding:0">Not financial advice.</p>
    </div>`;
   $('#scrim').hidden=false;document.body.style.overflow='hidden';
@@ -919,20 +978,25 @@ function buildChart(){
   if(chart){chart.remove();chart=null}
   const el=$('#chart');if(!window.LightweightCharts){el.innerHTML='<div class="empty">Chart library failed to load.</div>';return}
   chart=LightweightCharts.createChart(el,{autoSize:true,layout:{background:{type:'solid',color:'#16191e'},textColor:'#8a919c',fontFamily:'JetBrains Mono, monospace',fontSize:11},
-    grid:{vertLines:{color:'#1f242b'},horzLines:{color:'#1f242b'}},rightPriceScale:{borderColor:'#262b33'},timeScale:{borderColor:'#262b33',timeVisible:true,secondsVisible:false,rightOffset:4},crosshair:{mode:0}});
+    grid:{vertLines:{color:'#1f242b'},horzLines:{color:'#1f242b'}},rightPriceScale:{borderColor:'#262b33'},timeScale:{borderColor:'#262b33',timeVisible:true,secondsVisible:false,rightOffset:4},crosshair:{mode:0},handleScroll:{vertTouchDrag:false},kineticScroll:{touch:true}});
   const c=S[sheetSym];
   cSeries=chart.addCandlestickSeries({upColor:'#2fc48d',downColor:'#f0616d',borderVisible:false,wickUpColor:'#2fc48d',wickDownColor:'#f0616d',priceFormat:{type:'price',precision:dec(c),minMove:c.tick||0.0001}});
   vSeries=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',color:'rgba(138,145,156,.35)'});
   chart.priceScale('vol').applyOptions({scaleMargins:{top:0.82,bottom:0}});
   priceLines=[];
+  chart.subscribeCrosshairMove(p=>{const d=p&&p.seriesData&&p.seriesData.get(cSeries);showLegend(d||lastBar)});
 }
+let lastBar=null;
+function showLegend(d){const el=$('#lgd'),c=S[sheetSym];if(!el||!c)return;if(!d){el.innerHTML='';return}
+  const ch=(d.close/d.open-1)*100,t=new Date((d.time+TZ)*1000);
+  el.innerHTML=`${esc(t.toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))} · O <b>${P(c,d.open)}</b> H <b>${P(c,d.high)}</b> L <b>${P(c,d.low)}</b> C <b>${P(c,d.close)}</b> <span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`}
 async function loadChart(){
   const c=S[sheetSym];if(!c||!chart)return;const tf=sheetTf,req=++chartReq;
   if(chartWS){chartWS.onclose=null;chartWS.close();chartWS=null}
-  let rows;try{rows=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=${tf}&limit=500`,1))}catch(e){return}
+  let rows;try{rows=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=${tf}&limit=1000`,1))}catch(e){return}
   if(req!==chartReq||!chart)return;
   const lt=t=>t/1000-TZ;
-  cSeries.setData(rows.map(x=>({time:lt(x.t),open:x.o,high:x.h,low:x.l,close:x.c})));
+  const cd=rows.map(x=>({time:lt(x.t),open:x.o,high:x.h,low:x.l,close:x.c}));cSeries.setData(cd);lastBar=cd[cd.length-1]||null;showLegend(lastBar);
   vSeries.setData(rows.map(x=>({time:lt(x.t),value:x.v,color:x.c>=x.o?'rgba(47,196,141,.35)':'rgba(240,97,109,.35)'})));
   priceLines.forEach(p=>cSeries.removePriceLine(p));priceLines=[];
   const s=sheetSig;
@@ -944,7 +1008,7 @@ async function loadChart(){
   chart.timeScale().setVisibleLogicalRange({from:Math.max(0,rows.length-(tf==='1m'?120:100)),to:rows.length+3});
   try{const w=new WebSocket(`${WSBASE}/ws/${c.sym.toLowerCase()}@kline_${tf}`);chartWS=w;
     w.onmessage=ev=>{if(w!==chartWS||!chart)return;let m;try{m=JSON.parse(ev.data)}catch(e){return}const k=m.k;if(!k)return;
-      cSeries.update({time:lt(+k.t),open:+k.o,high:+k.h,low:+k.l,close:+k.c});vSeries.update({time:lt(+k.t),value:+k.v,color:+k.c>=+k.o?'rgba(47,196,141,.35)':'rgba(240,97,109,.35)'});
+      lastBar={time:lt(+k.t),open:+k.o,high:+k.h,low:+k.l,close:+k.c};cSeries.update(lastBar);vSeries.update({time:lt(+k.t),value:+k.v,color:+k.c>=+k.o?'rgba(47,196,141,.35)':'rgba(240,97,109,.35)'});
       const pe=$('#shPrice');if(pe)pe.textContent=P(c,+k.c)};
     w.onclose=()=>{if(w===chartWS&&sheetSym)setTimeout(()=>{if(w===chartWS&&sheetSym)loadChart()},3000)};
   }catch(e){}
@@ -984,7 +1048,15 @@ function setAlerts(on){CFG.alerts=on;saveCfg();$('#btnAlerts').style.color=on?'v
 function updateBadge(){let n=0;if(CFG.dir!=='both')n++;if(CFG.minConfView>0)n++;n+=Object.values(CFG.trig).filter(x=>!x).length;const b=$('#fBadge');b.hidden=!n;b.textContent=n}
 
 /* ============================== events ============================== */
+function scrubAt(e){const cv=e.target.closest&&e.target.closest('canvas[data-spark]');if(!cv||!cv._pts||cv._pts.length<2)return null;const r=cv.getBoundingClientRect();
+  const i=clamp(Math.round((e.clientX-r.left-6)/(r.width-12)*(cv._pts.length-1)),0,cv._pts.length-1);return [cv,i]}
+document.addEventListener('pointerdown',e=>{const h=scrubAt(e);if(!h)return;h[0]._x0=e.clientX;h[0]._hi=h[1];drawSpark(h[0],S[h[0].dataset.spark],h[1])});
+document.addEventListener('pointermove',e=>{const h=scrubAt(e);if(!h)return;const [cv,i]=h;if(e.pointerType!=='mouse'&&cv._hi==null)return;if(cv._x0!=null&&Math.abs(e.clientX-cv._x0)>6)cv._moved=true;cv._hi=i;drawSpark(cv,S[cv.dataset.spark],i)});
+const endScrub=e=>{const cv=e.target.closest&&e.target.closest('canvas[data-spark]');if(!cv)return;const keep=e.type==='pointerup'&&cv._moved;cv._x0=null;
+  setTimeout(()=>{cv._hi=null;cv._moved=false;drawSpark(cv,S[cv.dataset.spark])},keep?1500:e.type==='pointerup'?0:0)};
+['pointerup','pointerleave','pointercancel'].forEach(ev=>document.addEventListener(ev,endScrub));
 document.addEventListener('click',e=>{
+  const cvs=e.target.closest&&e.target.closest('canvas[data-spark]');if(cvs&&cvs._moved){e.stopPropagation();return}
   const t=e.target.closest('button,[data-open],[data-sig2],.card,a');if(!t)return;
   if(t.tagName==='A')return;
   if(t.dataset.view){view=t.dataset.view;LS.set('ps.view',view);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b===t));lastKeys='';render();return}
