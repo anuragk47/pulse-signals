@@ -268,7 +268,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.1 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.2 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -304,7 +304,7 @@ async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length
 
 /* ============================== config ============================== */
 const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:3,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
-  trig:{rsi:true,rsidiv:true,stoch:true,macd:true,roc:true,stack:true,ma:true,cross:true,st:true,adx:true,h52:true,range24:true,vol:true,sqz:true,kelt:true,vwap:true,orb:true},dir:'both',minConfView:0};
+  trig:{rsi:true,rsidiv:true,stoch:true,macd:true,roc:true,stack:true,ma:true,cross:true,st:true,adx:true,h52:true,range24:true,vol:true,sqz:true,kelt:true,vwap:true},dir:'both',minConfView:0};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
 const saveCfg=()=>LS.set('ps.cfg',CFG);
 let WATCH=new Set(LS.get('ps.watch',[]));
@@ -321,18 +321,17 @@ const SIGLIST=[
   ['st','trend','Supertrend flip','The 1h Supertrend (10, 3) flips from down to up (long) or up to down (short).','Supertrend up is bullish; down is bearish.'],
   ['adx','trend','ADX trend strength','1h ADX rises above 25, in the direction of the stronger DI line.','ADX above 25 supports the direction of the stronger DI line.'],
   ['h52','lvl','52-week high / low','A 5m candle closes above the 52-week high (long) or below the 52-week low (short) on 1.5x+ volume.','At or within 3% of the 52-week high is bullish; of the low, bearish.'],
-  ['range24','lvl','24-hour range breakout','A 5m candle closes above the 24-hour high (long) or below the 24-hour low (short) on 1.5x+ volume.','Within 1% of the 24-hour high is bullish; of the low, bearish.'],
   ['vol','vol','Volume shocker','A 5m candle breaks the last 20 candles\' range on 3x+ normal volume.','The last hour traded 2x+ normal volume, in the direction price moved.'],
   ['sqz','vol','Bollinger squeeze breakout','After its tightest Bollinger range of the last 100 candles, price closes outside the bands (5m).','Price outside the upper band is bullish; outside the lower band, bearish.'],
   ['kelt','vol','Keltner channel breakout','A 1h candle closes above the upper Keltner channel (20 EMA + 2 ATR) for a long, or below the lower one for a short.','Above the upper channel is bullish; below the lower, bearish.'],
-  ['vwap','intra',"VWAP cross","Price crosses the day's VWAP on 1.5x+ volume, with the short-term trend agreeing.","Above today's VWAP is bullish; below it is bearish."],
-  ['orb','intra','Opening range breakout','After 01:00 UTC (6:30 AM IST), price breaks the high (long) or low (short) of the day\'s first hour on 1.5x+ volume.',"Above the day's opening range is bullish; below it, bearish."]
+  ['range24','intra','24-hour range breakout','A 5m candle closes above the 24-hour high (long) or below the 24-hour low (short) on 1.5x+ volume.','Within 1% of the 24-hour high is bullish; of the low, bearish.'],
+  ['vwap','intra',"VWAP cross","Price crosses the day's VWAP on 1.5x+ volume, with the short-term trend agreeing.","Above today's VWAP is bullish; below it is bearish."]
 ];
 const SIG_W=4;
 const TRIG={};SIGLIST.forEach(([id,g,name,rule])=>TRIG[id]={name,g,rule});
 const TRIG_KEYS=SIGLIST.map(x=>x[0]);
 const tn=k=>(TRIG[k]||OLDTRIG[k]||{name:k}).name;
-const OLDTRIG={breakout:{name:'Volume spike'},squeeze:{name:'Quiet range breakout'},fundrsi:{name:'Funding extreme'},d30:{name:'30-day high / low'},pdh:{name:"Yesterday's high / low"},tr1h:{name:'1h trend flip'},tr4h:{name:'4h trend flip'},ma200:{name:'Crossed 200-day average'},rsbtc:{name:'Strength vs Bitcoin'},lsr:{name:'Crowd too one-sided'},top:{name:'Top traders flipped'},fund:{name:'Funding extreme'},oi:{name:'Open interest surge'},taker:{name:'Aggressive buyers / sellers'},liq:{name:'Liquidation flush'}};
+const OLDTRIG={breakout:{name:'Volume spike'},squeeze:{name:'Quiet range breakout'},fundrsi:{name:'Funding extreme'},d30:{name:'30-day high / low'},pdh:{name:"Yesterday's high / low"},tr1h:{name:'1h trend flip'},tr4h:{name:'4h trend flip'},ma200:{name:'Crossed 200-day average'},rsbtc:{name:'Strength vs Bitcoin'},lsr:{name:'Crowd too one-sided'},top:{name:'Top traders flipped'},fund:{name:'Funding extreme'},oi:{name:'Open interest surge'},taker:{name:'Aggressive buyers / sellers'},liq:{name:'Liquidation flush'},orb:{name:'Opening range breakout'}};
 const LIVE_ONLY=new Set();
 function h1cache(c){const h=c.h1;if(!c._h1x||c._h1x.len!==h.length||c._h1x.t0!==h[0].t){const cl=h.map(x=>x.c);c._h1x={len:h.length,t0:h[0].t,e20:emaS(cl,20),e50:emaS(cl,50)}}return c._h1x}
 function emaN(a,n){const o=new Array(a.length).fill(NaN);const k=2/(n+1);let st=-1,cnt=0,sum=0;for(let i=0;i<a.length;i++){const v=a[i];if(isNaN(v))continue;if(st<0){sum+=v;cnt++;if(cnt===n){st=i;o[i]=sum/n}}else o[i]=v*k+o[i-1]*(1-k)}return o}
@@ -370,7 +369,6 @@ function dpack(c,t){const d=c.d1||[];const jd=closedBefore(d,D1,t);if(jd<20)retu
   if(!c._dcl||c._dcl.n!==d.length||c._dcl.t!==d[d.length-1].t){const cl=d.map(x=>x.c);c._dcl={n:d.length,t:d[d.length-1].t,cl,s20:smaN(cl,20),s50:smaN(cl,50),s200:smaN(cl,200)}}
   const D=c._dcl;let H=-Infinity,L=Infinity;const full=jd>=200;for(let j=Math.max(0,jd-364);j<=jd;j++){H=Math.max(H,d[j].h);L=Math.min(L,d[j].l)}
   return {jd,d,H,L,full,s20:D.s20[jd],s50:D.s50[jd],s200:D.s200[jd],p50:D.s50[jd-1],p200:D.s200[jd-1]}}
-function orRange(b,i){const t=b[i].t,ds=Math.floor(t/D1)*D1;if(t<ds+H1)return null;let H=-Infinity,L=Infinity,n=0;for(let j=i;j>=0&&b[j].t>=ds;j--){if(b[j].t<ds+H1){H=Math.max(H,b[j].h);L=Math.min(L,b[j].l);n++}}return n>=10?{H,L}:null}
 const GROUPS={mom:'Momentum',trend:'Trend',lvl:'Price levels',vol:'Volume & volatility',intra:'Intraday'};
 const GTAG={tech:'TECH',pos:'POS',fund:'FUND',mkt:'MKT'};
 
@@ -520,7 +518,6 @@ function context(c,X,i,live){
     if(a>0&&v>=2*a&&mv)add('vol',mv>0?1:-1,`Volume ${(v/a).toFixed(1)}x last hour`,`The last hour traded ${(v/a).toFixed(1)}x the hour before, with price ${mv>0?'up':'down'}.`)}
   if(b[ic].c>X.bbU[ic])add('sqz',1,'Above upper Bollinger band','The last 5m candle closed above the upper band.');else if(b[ic].c<X.bbL[ic])add('sqz',-1,'Below lower Bollinger band','The last 5m candle closed below the lower band.');
   if(X.dayN[i]>=12){const dv=(p-X.vwap[i])/X.vwap[i]*100;if(Math.abs(dv)>=0.3)add('vwap',dv>0?1:-1,dv>0?'Above VWAP':'Below VWAP',`Price is ${Math.abs(dv).toFixed(2)}% ${dv>0?'above':'below'} today's VWAP of ${P(c,X.vwap[i])}.`)}
-  const O=orRange(b,i);if(O){if(p>O.H)add('orb',1,'Above opening range',`Above the day's first-hour high of ${P(c,O.H)}.`);else if(p<O.L)add('orb',-1,'Below opening range',`Below the day's first-hour low of ${P(c,O.L)}.`)}
   return out;
 }
 function computeChips(c){const b=c.bars;if(b.length<60)return;const X=c._X||(c._X=series(b));c.chips=context(c,X,b.length-1,true)}
@@ -583,9 +580,6 @@ function evalBar(c,X,i,live){
   if(X.dayN[i]>=12&&vr>=1.5){
     if(p.c<X.vwap[i-1]&&k.c>X.vwap[i]&&X.e9[i]>X.e21[i])add('vwap',1,`Moved back above today's VWAP (${P(c,X.vwap[i])}) on ${vx}. Buyers are back in control.`);
     else if(p.c>X.vwap[i-1]&&k.c<X.vwap[i]&&X.e9[i]<X.e21[i])add('vwap',-1,`Dropped below today's VWAP (${P(c,X.vwap[i])}) on ${vx}. Sellers have taken over.`)}
-  if(vr>=1.5){const O=orRange(b,i);if(O){
-    if(up&&k.c>O.H&&p.c<=O.H)add('orb',1,`Broke above the day's opening range high of ${P(c,O.H)} (first hour after 00:00 UTC) on ${vx}.`);
-    else if(dn&&k.c<O.L&&p.c>=O.L)add('orb',-1,`Broke below the day's opening range low of ${P(c,O.L)} (first hour after 00:00 UTC) on ${vx}.`)}}
   return out;
 }
 function checkOI(c){
