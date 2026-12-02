@@ -261,7 +261,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.6 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.7 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -298,10 +298,11 @@ async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length
 /* ============================== config ============================== */
 const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:4,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
   trig:{rsi:true,rsidiv:false,stack:true,ma:false,cross:false,st:false,adx:false,h52:true,range24:true,vol:true,sqz:false,kelt:true,vwap:true,taker:true,fund:false,oi:true},
-  sides:{long:true,short:true},grades:{low:false,med:true,high:true},caps:{large:true,mid:true,small:true},vols:{top:true,mid:true,rest:true},cfgv:2};
+  sides:{long:true,short:true},grades:{low:false,med:true,high:true},caps:{large:true,mid:true,small:true},vols:{top:true,mid:true,rest:true},zoneOnly:true,cfgv:3};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
 for(const k of ['sides','grades','caps','vols'])CFG[k]=Object.assign({},DEF[k],CFG[k]||{});
 if((CFG.cfgv||0)<2){for(const k of ['fund','rsidiv','ma','sqz','adx','st','cross'])CFG.trig[k]=false;if(CFG.dir==='long')CFG.sides.short=false;if(CFG.dir==='short')CFG.sides.long=false;CFG.cfgv=2;try{localStorage.setItem('ps.cfg',JSON.stringify(CFG))}catch(e){}}
+if(CFG.cfgv<3){CFG.zoneOnly=true;CFG.cfgv=3;try{localStorage.setItem('ps.cfg',JSON.stringify(CFG))}catch(e){}}
 const WEAK=new Set(['fund','rsidiv','ma','sqz','adx','st','cross']);
 const gradeOf=c=>c>=75?'high':c>=60?'med':'low';
 const capOf=c=>!c.mcRank?'small':c.mcRank<=10?'large':c.mcRank<=50?'mid':'small';
@@ -894,7 +895,7 @@ function render(){
   if(view==='log')return renderLog();if(view==='backtest')return renderBacktest();if(view==='about')return renderAbout();
   const xs=filtered();const v=$('#view');
   if(!booted){v.innerHTML='';return}
-  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?(CFG.zoneOnly?'No trade is ready to enter right now. Tap <b>All open</b> to see the rest.':'No open trades right now. New ones appear here as soon as a signal fires.')+' Finished trades are under <b>Results</b>.':view==='watch'?'Tap the bookmark on any coin to save it here.':'No coins match.'}</div>`;lastKeys='';return}
+  if(!xs.length){v.innerHTML=`<div class="empty">${view==='signals'?(CFG.zoneOnly?'No trade is in its entry range right now. Tap <b>All open</b> to see the rest.':'No open trades right now. New ones appear here as soon as a signal fires.')+' Finished trades are under <b>Results</b>.':view==='watch'?'Tap the bookmark on any coin to save it here.':'No coins match.'}</div>`;lastKeys='';return}
   const keys=xs.slice(0,120).map(c=>c.sym).join(',');
   if(keys!==lastKeys||!v.querySelector('.grid')){v.innerHTML=`<div class="grid">${xs.slice(0,120).map(cardHtml).join('')}</div>`;lastKeys=keys}
   else{for(const c of xs.slice(0,120)){const el=v.querySelector(`.card[data-sym="${c.sym}"]`);if(!el)continue;const tmp=document.createElement('div');tmp.innerHTML=cardHtml(c);const ne=tmp.firstElementChild;
@@ -907,11 +908,11 @@ function renderSubbar(){const el=$('#subbar');document.body.classList.toggle('no
   const cards=['signals','movers','all','watch'].includes(view);if(!cards||!booted){el.hidden=true;return}el.hidden=false;
   if(view!=='signals'){el.innerHTML=chartPill();return}
   const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length,all=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)}).length;
-  el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">Ready to enter (${n}) <span class="ck">✓</span></button>${chartPill()}`}
+  el.innerHTML=`<button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">In entry range (${n}) <span class="ck">✓</span></button><button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button>${chartPill()}`}
 function renderStats(){
   const F=SIGNALS.filter(passF),closed=F.filter(s=>s.done),open=F.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length;
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN;
-  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Ready to enter</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg return</span><b class="${avgR>=0?'up':'down'}">${fP(avgR)}</b></div>`;
+  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>In entry range</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg return</span><b class="${avgR>=0?'up':'down'}">${fP(avgR)}</b></div>`;
 }
 function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0)*CFG.riskPct,avgP=cl.length?cl.reduce((a,s)=>a+retP(s),0)/cl.length:NaN,dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
   return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:avgP,tot,dur:cl.length?dt/cl.length:NaN,
