@@ -928,7 +928,7 @@ function renderLog(){
 function renderAbout(){
   lastKeys='';
   $('#view').innerHTML=`<div class="prose banner">
-  <h4>What this does</h4><p>It watches the ${LIST.length} most traded coins on Binance Futures and checks each one every time a 5-minute candle closes. When a setup appears, it suggests a trade you could open and close within a day: long or short, where to get in, where to put your stop loss, and two profit targets.</p>
+  <h4>What this does</h4><p>It watches the ${LIST.length} most traded coins on Binance Futures and checks each one every time a 5-minute candle closes. When a setup appears, it suggests a trade you could open and close within a day: long or short, where to get in, where to put your stop loss, and a profit target.</p>
   <h4>How to read a trade</h4>
   <p><b>Entry range.</b> The price range to enter in. If price has already left the zone, it's late, so wait or skip.</p>
   <p><b>Stop loss.</b> Where to exit if the trade goes wrong.</p>
@@ -938,7 +938,7 @@ function renderAbout(){
   <p><b>Expected profit and results.</b> Shown as % of the margin you put in, at the suggested leverage. Expected profit is what you make if the target is hit. The bar under each trade runs from the stop loss (red, left) to the target (green, right). The grey block is the entry zone and the blue arrow is the current price.</p>
   <h4>The signals</h4><p>Each signal does two jobs. The moment it happens, it can start a trade. While it stays true, it adds its points to the confidence of trades that agree with it and takes them away from trades that don't. Every trade starts at 40, plus 10 for each extra signal on the same candle, and each signal that agrees adds 4 (capped at +40 and −35).</p>
   ${Object.keys(GROUPS).map(g=>`<p><b>${GROUPS[g]}</b></p><div class="tablewrap" style="margin-bottom:12px"><table class="hist"><thead><tr><th>Signal</th><th>Starts a trade when</th><th>Adds confidence while</th><th>Points</th></tr></thead><tbody>${PARAMS.filter(x=>x.g===g).map(x=>{const tr=TRIG[x.id];return `<tr><td style="white-space:normal;min-width:120px"><b>${esc(tr?tr.name:x.name)}</b>${tr&&LIVE_ONLY.has(x.id)?' <span class="mut">(live only)</span>':''}</td><td style="white-space:normal;min-width:200px">${tr?esc(tr.rule):'<span class="mut">Confidence only. It changes too slowly, or for every coin at once.</span>'}</td><td style="white-space:normal;min-width:200px">${esc(x.rule)}</td><td class="num">${x.w?'±'+x.w:'none'}</td></tr>`}).join('')}</tbody></table></div>`).join('')}
-  <h4>Data</h4><p>${esc(META.source)}, picked when the page opens. Stablecoins and index, stock and commodity contracts are left out. All signals use Binance Futures prices and volume. CoinGecko only supplies the size tag (large cap, mid cap). No account or API key is needed.</p>
+  <h4>Data</h4><p>${esc(META.source)}, picked when the page opens. Stablecoins and index, stock and commodity contracts are left out. All signals use Binance Futures prices, volume, funding and open interest. CoinGecko only supplies the size tag (large cap, mid cap). No account or API key is needed.</p>
   <p class="mut">Not financial advice. These rules are a starting point to test, not a proven strategy.</p></div>`;
 }
 
