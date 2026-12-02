@@ -268,7 +268,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.4 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.5 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -761,6 +761,10 @@ function renderBacktest(){
     h+=groupTable('By confidence',bands.map(([a,b,l])=>[l,all.filter(x=>x.conf>=a&&x.conf<b)]));
     h+=groupTable('By grade',[['High (75+)',all.filter(x=>x.conf>=75)],['Medium (60 – 74)',all.filter(x=>x.conf>=60&&x.conf<75)],['Low (below 60)',all.filter(x=>x.conf<60)]]);
     h+=groupTable('By signal type',[...new Set(all.flatMap(x=>x.trig))].map(k=>[tn(k),xs.filter(x=>x.trig.includes(k))]));
+    {const G=[['High',x=>x.conf>=75],['Medium',x=>x.conf>=60&&x.conf<75],['Low',x=>x.conf<60]];
+      const cell=arr=>{const q=perf(arr);return q.closed?`<b class="${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</b><br><span class="mut" style="font-size:11px">${q.closed} · ${fW(q.win)} win</span>`:'<span class="mut">–</span>'};
+      const rows=[...new Set(xs.flatMap(x=>x.trig))].map(k=>[k,xs.filter(x=>x.trig.includes(k))]).sort((a,b)=>perf(b[1]).tot-perf(a[1]).tot);
+      h+=`<div class="sec" style="margin-bottom:14px"><h4>By signal and grade</h4><p class="mut" style="font-size:12px;margin:0 0 6px">Avg on margin per trade, then closed trades and win rate. High is confidence 75+, Medium 60 – 74, Low below 60.</p><div class="tablewrap"><table class="hist"><thead><tr><th></th>${G.map(g=>`<th>${g[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(([k,arr])=>`<tr><td style="white-space:normal;min-width:110px">${esc(tn(k))}</td>${G.map(g=>`<td class="num">${cell(arr.filter(g[1]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`}
     h+=groupTable('By side',[['Long',xs.filter(x=>x.dir>0)],['Short',xs.filter(x=>x.dir<0)]]);
     const coinsBy={};for(const x of xs)(coinsBy[x.base]=coinsBy[x.base]||[]).push(x);
     const cr=Object.entries(coinsBy).filter(([,a])=>a.length>=3).map(([k,a])=>[k,a,perf(a).tot]).sort((a,b)=>b[2]-a[2]);
