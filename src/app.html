@@ -237,7 +237,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
       <button class="iconbtn" id="btnAlerts" aria-label="Turn alerts on or off" title="Alerts">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
       </button>
-      <button class="iconbtn" id="btnSettings" aria-label="Settings and filters">
+      <button class="iconbtn" id="btnSettings" aria-label="Filters">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></svg>
         <span class="badge" id="fBadge" hidden>0</span>
       </button>
@@ -261,7 +261,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.5 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.6 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -297,8 +297,19 @@ async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length
 
 /* ============================== config ============================== */
 const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:4,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
-  trig:{rsi:true,rsidiv:true,stack:true,ma:true,cross:true,st:true,adx:true,h52:true,range24:true,vol:true,sqz:true,kelt:true,vwap:true,taker:true,fund:true,oi:true},dir:'both',minConfView:0};
+  trig:{rsi:true,rsidiv:false,stack:true,ma:false,cross:false,st:false,adx:false,h52:true,range24:true,vol:true,sqz:false,kelt:true,vwap:true,taker:true,fund:false,oi:true},
+  sides:{long:true,short:true},grades:{low:false,med:true,high:true},caps:{large:true,mid:true,small:true},vols:{top:true,mid:true,rest:true},cfgv:2};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
+for(const k of ['sides','grades','caps','vols'])CFG[k]=Object.assign({},DEF[k],CFG[k]||{});
+if((CFG.cfgv||0)<2){for(const k of ['fund','rsidiv','ma','sqz','adx','st','cross'])CFG.trig[k]=false;if(CFG.dir==='long')CFG.sides.short=false;if(CFG.dir==='short')CFG.sides.long=false;CFG.cfgv=2;try{localStorage.setItem('ps.cfg',JSON.stringify(CFG))}catch(e){}}
+const WEAK=new Set(['fund','rsidiv','ma','sqz','adx','st','cross']);
+const gradeOf=c=>c>=75?'high':c>=60?'med':'low';
+const capOf=c=>!c.mcRank?'small':c.mcRank<=10?'large':c.mcRank<=50?'mid':'small';
+const volOf=c=>c.rank<=20?'top':c.rank<=50?'mid':'rest';
+function passF(s){const c=S[s.sym];if(!c)return false;
+  if(!CFG.sides[s.dir>0?'long':'short'])return false;if(!CFG.grades[gradeOf(s.conf)])return false;
+  if(!CFG.caps[capOf(c)]||!CFG.vols[volOf(c)])return false;
+  const tg=(s.trigs||[]).map(x=>x.key);return !tg.length||tg.some(k=>CFG.trig[k]!==false)}
 const saveCfg=()=>LS.set('ps.cfg',CFG);
 let WATCH=new Set(LS.get('ps.watch',[]));
 
@@ -485,7 +496,7 @@ function sma(a,n,j){if(j+1<n)return NaN;let s=0;for(let k=j-n+1;k<=j;k++)s+=a[k]
 function context(c,X,i,live){
   const b=c.bars;if(i<60)return [];
   const k=b[i],t=k.t+M5,p=k.c,out=[],ic=live?i-1:i;
-  const add=(id,tone,label,detail)=>out.push({id,g:PW[id].g,w:PW[id].w,tone,label,detail});
+  const add=(id,tone,label,detail)=>{if(CFG.trig[id]!==false)out.push({id,g:PW[id].g,w:PW[id].w,tone,label,detail})};
   const I=ind1(c),h=c.h1||[],j=closedBefore(h,H1,t);
   if(I&&j>=30){
     const r=I.rsi[j];if(r<=30)add('rsi',1,`RSI ${r.toFixed(0)}: oversold`,'1h RSI below 30. Selling is stretched.');else if(r>=70)add('rsi',-1,`RSI ${r.toFixed(0)}: overbought`,'1h RSI above 70. Buying is stretched.');
@@ -643,7 +654,7 @@ async function onLiveSignal(c,sig){
   const obi=null;
   if(obi!=null){sig.ctx.obi=obi;const X=c._X||series(c.bars);const i=c.bars.findIndex(x=>x.t+M5===sig.t);if(i>0){const cs=confScore(c,X,i,sig.dir,sig.trigs,sig.ctx);sig.conf=cs.score;sig.parts=cs.parts;sig.agree=cs.agree;sig.against=cs.against}persist()}
   scheduleRender();flashCard(c.sym);
-  if(sig.conf>=CFG.minConf){
+  if(sig.conf>=CFG.minConf&&passF(sig)){
     const msg=`${sig.dir>0?'LONG':'SHORT'} ${c.base} · ${sig.trigs.map(t=>tn(t.key)).join(' + ')} · ${grade(sig.conf)} confidence`;
     toast(msg,()=>openSheet(c.sym,sig.id));
     if(CFG.alerts){beep(sig.dir);try{if('Notification' in window&&Notification.permission==='granted'){const n=new Notification('Pulse: '+msg,{body:`${sig.dir>0?'Buy':'Sell'} zone ${zoneTxt(c,sig)} · Stop ${P(c,sig.sl)} · Target ${P(c,sig.tp)} · ${sig.lev}x`,tag:sig.id});n.onclick=()=>{window.focus();openSheet(c.sym,sig.id)}}}catch(e){}
@@ -870,8 +881,7 @@ function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);
 function filtered(){
   const q=$('#q').value.trim().toLowerCase();let xs=LIST.filter(c=>c.bars.length>0);
   if(q)xs=xs.filter(c=>c.name.toLowerCase().includes(q)||c.base.toLowerCase().includes(q));
-  const dirOk=s=>CFG.dir==='both'||(CFG.dir==='long'?s.dir>0:s.dir<0);
-  if(view==='signals'){xs=xs.filter(c=>{const s=openSig(c.sym);return s&&dirOk(s)&&s.conf>=CFG.minConfView&&(!CFG.zoneOnly||zoneState(c,s)===0)});xs.sort((a,b)=>openSig(b.sym).t-openSig(a.sym).t)}
+  if(view==='signals'){xs=xs.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&(!CFG.zoneOnly||zoneState(c,s)===0)});xs.sort((a,b)=>openSig(b.sym).t-openSig(a.sym).t)}
   else if(view==='movers'){xs=xs.filter(c=>c.chips.some(x=>x.tone));xs.sort((a,b)=>{const ca=counts(a),cb=counts(b);return Math.max(cb.b,cb.s)-Math.max(ca.b,ca.s)||Math.abs(b.chg24)-Math.abs(a.chg24)})}
   else if(view==='watch'){xs=xs.filter(c=>WATCH.has(c.sym))}
   else xs.sort((a,b)=>a.rank-b.rank);
@@ -896,10 +906,10 @@ function chartPill(){return `<button class="pill" data-charts="1" aria-pressed="
 function renderSubbar(){const el=$('#subbar');document.body.classList.toggle('nocharts',CFG.charts===false);
   const cards=['signals','movers','all','watch'].includes(view);if(!cards||!booted){el.hidden=true;return}el.hidden=false;
   if(view!=='signals'){el.innerHTML=chartPill();return}
-  const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length,all=LIST.filter(c=>openSig(c.sym)).length;
+  const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length,all=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)}).length;
   el.innerHTML=`<button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button><button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">Ready to enter (${n}) <span class="ck">✓</span></button>${chartPill()}`}
 function renderStats(){
-  const live=SIGNALS.filter(s=>!s.replay),closed=SIGNALS.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&zoneState(c,s)===0}).length;
+  const F=SIGNALS.filter(passF),closed=F.filter(s=>s.done),open=F.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length;
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN;
   $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>Ready to enter</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg return</span><b class="${avgR>=0?'up':'down'}">${fP(avgR)}</b></div>`;
 }
@@ -909,7 +919,7 @@ function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,t
 const fR=x=>fP(x), fW=x=>isNaN(x)?'–':Math.round(x*100)+'%';
 function renderLog(){
   const mc=CFG.logConf||0,src=CFG.logSrc||'all';
-  const base=SIGNALS.filter(s=>s.done&&(src==='all'||(src==='live'?!s.replay:s.replay)));
+  const base=SIGNALS.filter(s=>s.done&&passF(s)&&(src==='all'||(src==='live'?!s.replay:s.replay)));
   const xs=base.filter(s=>s.conf>=mc).sort((a,b)=>(b.endT||b.t)-(a.endT||a.t));const P1=perf(xs);
   const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}">${l} <span class="ck">✓</span></button>`).join('');
@@ -1027,38 +1037,53 @@ async function loadChart(){
 }
 
 /* ============================== settings ============================== */
+function fpills(grp,opts){return `<div class="subbar" style="flex-wrap:wrap">${opts.map(([k,l])=>`<button class="pill" data-fp="${grp}:${k}" aria-pressed="${!!FD[grp][k]}">${l} <span class="ck">✓</span></button>`).join('')}</div>`}
+let FD=null;
+const XICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 function openSettings(){
-  sheetSym=null;
-  const T=TRIG_KEYS.map(k=>`<label class="toggle"><input type="checkbox" data-trig="${k}" ${CFG.trig[k]?'checked':''}> ${esc(TRIG[k].name)} <span class="mut">· ${esc(GROUPS[TRIG[k].g])}</span></label>`).join('');
-  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>Settings</h3><div class="cmeta">Saved on this device only.</div></div><button class="iconbtn" id="shClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  sheetSym=null;FD=JSON.parse(JSON.stringify({sides:CFG.sides,grades:CFG.grades,caps:CFG.caps,vols:CFG.vols}));
+  const T=Object.keys(GROUPS).map(g=>{const ks=TRIG_KEYS.filter(k=>TRIG[k].g===g);return ks.length?`<p class="mut" style="margin:10px 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(GROUPS[g])}</p>`+ks.map(k=>`<label class="toggle"><input type="checkbox" data-trig="${k}" ${CFG.trig[k]!==false?'checked':''}> ${esc(TRIG[k].name)}${WEAK.has(k)?' <span class="mut">· weak in backtest</span>':''}</label>`).join(''):''}).join('');
+  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>Filters</h3><div class="cmeta">Applies to Trades, Results and the stats at the top.</div></div><button class="iconbtn" id="shClose" aria-label="Close">${XICON}</button></div>
   <div class="sbody form">
-    <div class="sec"><h4>Show</h4><div class="row2"><div class="field"><label for="fDir">Direction</label><select id="fDir"><option value="both">Long and short</option><option value="long">Long only</option><option value="short">Short only</option></select></div>
-    <div class="field"><label for="fConf">Minimum confidence</label><input type="number" id="fConf" min="0" max="95" step="5" value="${CFG.minConfView}"></div></div></div>
-    <div class="sec"><h4>Position sizing</h4><div class="row2"><div class="field"><label for="fAcc">Account size (USDT)</label><input type="number" id="fAcc" min="10" step="10" value="${CFG.account}"></div>
+    <div class="sec"><h4>Side</h4>${fpills('sides',[['long','Long'],['short','Short']])}</div>
+    <div class="sec"><h4>Confidence</h4>${fpills('grades',[['low','Low (below 60)'],['med','Medium (60 – 74)'],['high','High (75+)']])}</div>
+    <div class="sec"><h4>Market cap</h4>${fpills('caps',[['large','Large (top 10)'],['mid','Mid (11 – 50)'],['small','Small (51+)']])}
+    <h4 style="margin-top:12px">Trading volume</h4>${fpills('vols',[['top','Top 20'],['mid','21 – 50'],['rest','51 – 100']])}</div>
+    <div class="sec"><h4>Triggers</h4><p class="mut" style="font-size:12px;margin:0">A trade shows if any of its triggers is on. Signals that are off also stop adding confidence.</p>${T}</div>
+    <details class="sec"><summary style="cursor:pointer;font-weight:700">Advanced settings</summary>
+    <div class="row2" style="margin-top:10px"><div class="field"><label for="fAcc">Account size (USDT)</label><input type="number" id="fAcc" min="10" step="10" value="${CFG.account}"></div>
     <div class="field"><label for="fRisk">Risk per trade (%)</label><input type="number" id="fRisk" min="0.1" max="5" step="0.1" value="${CFG.riskPct}"></div>
     <div class="field"><label for="fLev">Max leverage, top 50 by volume</label><input type="number" id="fLev" min="1" max="50" value="${CFG.maxLev}"></div>
     <div class="field"><label for="fLevS">Max leverage, rank 51 to 100</label><input type="number" id="fLevS" min="1" max="50" value="${CFG.maxLevSmall}"></div>
     <div class="field"><label for="fTP">Target distance (x stop distance)</label><input type="number" id="fTP" min="1" max="5" step="0.5" value="${CFG.tpR||2}"><small>2 means the target is twice as far from entry as the stop. Applies to new signals.</small></div>
-    <div class="field"><label for="fML">Max margin loss at stop (%)</label><input type="number" id="fML" min="5" max="60" value="${CFG.marginLoss}"><small>Leverage is lowered until a stop-out costs at most this share of margin.</small></div></div></div>
-    <div class="sec"><h4>Triggers</h4><div class="form">${T}</div>
-    <div class="row2" style="margin-top:10px"><div class="field"><label for="fVol">Breakout volume multiple</label><input type="number" id="fVol" min="1.5" max="10" step="0.5" value="${CFG.volMult}"></div>
-    <div class="field"><label for="fOI">OI surge (% in 1 hour)</label><input type="number" id="fOI" min="1" max="20" step="0.5" value="${CFG.oiPct}"></div></div></div>
-    <div class="sec"><h4>Alerts</h4><label class="toggle"><input type="checkbox" id="fAlerts" ${CFG.alerts?'checked':''}> Sound, vibration and notifications for new trades</label>
-    <div class="field" style="margin-top:10px"><label for="fMin">Alert only at confidence of at least</label><input type="number" id="fMin" min="0" max="95" step="5" value="${CFG.minConf}"><small>Alerts work while this page stays open.</small></div></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="fSave">Save</button><button class="btn ghost" id="fReset">Reset to defaults</button></div>
+    <div class="field"><label for="fML">Max margin loss at stop (%)</label><input type="number" id="fML" min="5" max="60" value="${CFG.marginLoss}"><small>Leverage is lowered until a stop-out costs at most this share of margin.</small></div>
+    <div class="field"><label for="fVol">Volume shocker multiple</label><input type="number" id="fVol" min="1.5" max="10" step="0.5" value="${CFG.volMult}"></div>
+    <div class="field"><label for="fOI">OI surge (% in 1 hour)</label><input type="number" id="fOI" min="1" max="20" step="0.5" value="${CFG.oiPct}"></div></div></details>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="fSave">Apply</button><button class="btn ghost" id="fReset">Reset to defaults</button></div>
   </div>`;
-  $('#fDir').value=CFG.dir;$('#scrim').hidden=false;document.body.style.overflow='hidden';
+  $('#scrim').hidden=false;document.body.style.overflow='hidden';
 }
+function rescan(){const keep=SIGNALS.filter(s=>!s.replay);SIGNALS=[];for(const c of LIST){try{replayCoin(c)}catch(e){}}
+  for(const s of keep){SIGNALS=SIGNALS.filter(r=>!(r.replay&&r.sym===s.sym&&r.t===s.t));SIGNALS.push(s)}
+  for(const c of LIST){try{computeChips(c)}catch(e){}}saveSnap()}
 function saveSettings(){
   const n=(id,d)=>{const v=parseFloat($(id).value);return isNaN(v)?d:v};
-  CFG.dir=$('#fDir').value;CFG.minConfView=n('#fConf',0);CFG.account=n('#fAcc',1000);CFG.riskPct=n('#fRisk',1);CFG.maxLev=n('#fLev',10);CFG.maxLevSmall=n('#fLevS',5);CFG.marginLoss=n('#fML',20);CFG.tpR=n('#fTP',2);
-  CFG.volMult=n('#fVol',3);CFG.oiPct=n('#fOI',3);CFG.minConf=n('#fMin',55);
-  document.querySelectorAll('[data-trig]').forEach(x=>CFG.trig[x.dataset.trig]=x.checked);
-  setAlerts($('#fAlerts').checked);saveCfg();updateBadge();closeSheet();scheduleRender();toast('Settings saved');
+  Object.assign(CFG,FD);CFG.account=n('#fAcc',1000);CFG.riskPct=n('#fRisk',1);CFG.maxLev=n('#fLev',10);CFG.maxLevSmall=n('#fLevS',5);CFG.marginLoss=n('#fML',20);CFG.tpR=n('#fTP',2);
+  CFG.volMult=n('#fVol',3);CFG.oiPct=n('#fOI',4);
+  const before=JSON.stringify(CFG.trig);document.querySelectorAll('[data-trig]').forEach(x=>CFG.trig[x.dataset.trig]=x.checked);
+  saveCfg();updateBadge();closeSheet();if(booted&&JSON.stringify(CFG.trig)!==before)rescan();lastKeys='';scheduleRender();toast('Filters applied');
+}
+function openAlerts(){
+  sheetSym=null;
+  $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>Alerts</h3><div class="cmeta">Work while this page stays open.</div></div><button class="iconbtn" id="shClose" aria-label="Close">${XICON}</button></div>
+  <div class="sbody form"><div class="sec"><label class="toggle"><input type="checkbox" id="fAlerts" ${CFG.alerts?'checked':''}> Sound, vibration and notifications for new trades</label>
+    <div class="field" style="margin-top:10px"><label for="fMin">Alert only at confidence of at least</label><input type="number" id="fMin" min="0" max="95" step="5" value="${CFG.minConf}"><small>Alerts also follow your filters.</small></div></div>
+    <div style="display:flex;gap:10px"><button class="btn" id="aSave">Save</button></div></div>`;
+  $('#scrim').hidden=false;document.body.style.overflow='hidden';
 }
 function setAlerts(on){CFG.alerts=on;saveCfg();$('#btnAlerts').style.color=on?'var(--accent)':'';$('#btnAlerts').setAttribute('aria-pressed',on);
   if(on){beep(1);try{if('Notification' in window&&Notification.permission==='default')Notification.requestPermission()}catch(e){}}}
-function updateBadge(){let n=0;if(CFG.dir!=='both')n++;if(CFG.minConfView>0)n++;n+=Object.values(CFG.trig).filter(x=>!x).length;const b=$('#fBadge');b.hidden=!n;b.textContent=n}
+function updateBadge(){let n=0;for(const k of ['sides','grades','caps','vols'])if(JSON.stringify(CFG[k])!==JSON.stringify(DEF[k]))n++;if(JSON.stringify(CFG.trig)!==JSON.stringify(DEF.trig))n++;const b=$('#fBadge');b.hidden=!n;b.textContent=n}
 
 /* ============================== events ============================== */
 function scrubAt(e){const cv=e.target.closest&&e.target.closest('canvas[data-spark]');if(!cv||!cv._pts||cv._pts.length<2)return null;const r=cv.getBoundingClientRect();
@@ -1087,9 +1112,11 @@ document.addEventListener('click',e=>{
   if(t.dataset.tf){sheetTf=t.dataset.tf;document.querySelectorAll('[data-tf]').forEach(b=>b.setAttribute('aria-pressed',b===t));buildChart();loadChart();return}
   if(t.id==='shClose'){closeSheet();return}
   if(t.id==='btnSettings'){openSettings();return}
-  if(t.id==='btnAlerts'){setAlerts(!CFG.alerts);toast(CFG.alerts?'Alerts on. Keep this page open to hear them.':'Alerts off');return}
+  if(t.id==='btnAlerts'){openAlerts();return}
+  if(t.id==='aSave'){const v=parseFloat($('#fMin').value);CFG.minConf=isNaN(v)?55:v;setAlerts($('#fAlerts').checked);saveCfg();closeSheet();toast(CFG.alerts?'Alerts on. Keep this page open to hear them.':'Alerts off');return}
+  if(t.dataset.fp){const [g,k]=t.dataset.fp.split(':');FD[g][k]=!FD[g][k];t.setAttribute('aria-pressed',FD[g][k]);return}
   if(t.id==='fSave'){saveSettings();return}
-  if(t.id==='fReset'){CFG=JSON.parse(JSON.stringify(DEF));saveCfg();closeSheet();updateBadge();scheduleRender();toast('Settings reset');return}
+  if(t.id==='fReset'){const tb=JSON.stringify(CFG.trig);const al=CFG.alerts,mc=CFG.minConf;CFG=JSON.parse(JSON.stringify(DEF));CFG.alerts=al;CFG.minConf=mc;saveCfg();closeSheet();updateBadge();if(booted&&JSON.stringify(CFG.trig)!==tb)rescan();lastKeys='';scheduleRender();toast('Filters reset');return}
   if(t.dataset.open){openSheet(t.dataset.open,t.dataset.sig);return}
   if(t.dataset.sig2){openSheet(sheetSym,t.dataset.sig2);return}
   if(t.classList.contains('card')){openSheet(t.dataset.sym);return}
