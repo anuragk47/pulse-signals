@@ -268,7 +268,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.2 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.3 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -303,8 +303,8 @@ async function getJSON(url,tries=2){
 async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length){const k=i++;try{await fn(items[k],k)}catch(e){}}};await Promise.all(Array.from({length:Math.min(n,items.length)},run))}
 
 /* ============================== config ============================== */
-const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:3,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
-  trig:{rsi:true,rsidiv:true,stoch:true,macd:true,roc:true,stack:true,ma:true,cross:true,st:true,adx:true,h52:true,range24:true,vol:true,sqz:true,kelt:true,vwap:true},dir:'both',minConfView:0};
+const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:4,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
+  trig:{rsi:true,rsidiv:true,stack:true,ma:true,cross:true,st:true,adx:true,h52:true,range24:true,vol:true,sqz:true,kelt:true,vwap:true,taker:true,fund:true,oi:true},dir:'both',minConfView:0};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
 const saveCfg=()=>LS.set('ps.cfg',CFG);
 let WATCH=new Set(LS.get('ps.watch',[]));
@@ -312,12 +312,9 @@ let WATCH=new Set(LS.get('ps.watch',[]));
 const SIGLIST=[
   ['rsi','mom','RSI overbought / oversold','1h RSI was below 30 and climbs back above it (long), or was above 70 and falls back below it (short).','1h RSI below 30 (oversold) supports longs; above 70 (overbought) supports shorts.'],
   ['rsidiv','mom','RSI divergence','Price makes a new 24-hour low but 1h RSI makes a higher low, and the candle closes up (long). Mirror at highs (short).','A divergence in the last 6 hours supports its direction.'],
-  ['stoch','mom','Stochastic RSI','On the 1h chart, Stoch RSI %K crosses above %D below 20 (long), or crosses below %D above 80 (short).','%K below 20 supports longs; above 80 supports shorts.'],
-  ['macd','mom','MACD crossover','On the 1h chart, the MACD line (12, 26) crosses its 9-period signal line.','MACD above its signal line is bullish; below is bearish.'],
-  ['roc','mom','Rate of change','The 12-hour price change crosses 1.5x its usual size, up (long) or down (short).','A 12-hour change beyond 1.5x its usual size supports that direction.'],
   ['stack','trend','Moving averages stacked','On the 1h chart the 20, 50 and 200 EMAs line up in order: 20 > 50 > 200 (long) or 20 < 50 < 200 (short).','EMAs stacked up are bullish; stacked down are bearish.'],
-  ['ma','trend','Crossed a key daily average','Price crosses the 20, 50 or 200-day average on 1.5x+ volume.','Above both the 50 and 200-day averages is bullish; below both is bearish.'],
-  ['cross','trend','Golden / death cross','The daily 50-average crosses above (golden) or below (death) the 200-average.','Last cross golden is bullish; death is bearish.'],
+  ['ma','trend','Crossed the 1h 50 EMA','A 5m candle closes above (long) or below (short) the 1h 50 EMA on 1.5x+ volume.','Price above the 1h 50 EMA is bullish; below it, bearish.'],
+  ['cross','trend','Fast EMA cross (15m)','On the 15m chart the 9 EMA crosses above (long) or below (short) the 21 EMA.','15m 9 EMA above the 21 is bullish; below it, bearish.'],
   ['st','trend','Supertrend flip','The 1h Supertrend (10, 3) flips from down to up (long) or up to down (short).','Supertrend up is bullish; down is bearish.'],
   ['adx','trend','ADX trend strength','1h ADX rises above 25, in the direction of the stronger DI line.','ADX above 25 supports the direction of the stronger DI line.'],
   ['h52','lvl','52-week high / low','A 5m candle closes above the 52-week high (long) or below the 52-week low (short) on 1.5x+ volume.','At or within 3% of the 52-week high is bullish; of the low, bearish.'],
@@ -325,13 +322,16 @@ const SIGLIST=[
   ['sqz','vol','Bollinger squeeze breakout','After its tightest Bollinger range of the last 100 candles, price closes outside the bands (5m).','Price outside the upper band is bullish; outside the lower band, bearish.'],
   ['kelt','vol','Keltner channel breakout','A 1h candle closes above the upper Keltner channel (20 EMA + 2 ATR) for a long, or below the lower one for a short.','Above the upper channel is bullish; below the lower, bearish.'],
   ['range24','intra','24-hour range breakout','A 5m candle closes above the 24-hour high (long) or below the 24-hour low (short) on 1.5x+ volume.','Within 1% of the 24-hour high is bullish; of the low, bearish.'],
-  ['vwap','intra',"VWAP cross","Price crosses the day's VWAP on 1.5x+ volume, with the short-term trend agreeing.","Above today's VWAP is bullish; below it is bearish."]
+  ['vwap','intra',"VWAP cross","Price crosses the day's VWAP on 1.5x+ volume, with the short-term trend agreeing.","Above today's VWAP is bullish; below it is bearish."],
+  ['taker','pos','Buying / selling pressure','A 5m candle on 2x+ volume where 62%+ of the volume is aggressive buying and the candle closes up (long), or 62%+ aggressive selling and it closes down (short).','Over the last hour, more than 55% aggressive buying is bullish; more than 55% aggressive selling, bearish.'],
+  ['fund','pos','Funding extreme','Funding is +0.05% or more (longs crowded) and price drops below its short-term average (short), or funding is -0.02% or less (shorts crowded) and price climbs above it (long).','Funding of +0.05% or more is bearish; -0.02% or less is bullish.'],
+  ['oi','pos','Open interest surge','Open interest rises 4%+ in an hour while price moves 1%+ the same way: new money is behind the move. Long if price is up, short if down.','Open interest up 4%+ in an hour supports the way price is moving.']
 ];
 const SIG_W=4;
 const TRIG={};SIGLIST.forEach(([id,g,name,rule])=>TRIG[id]={name,g,rule});
 const TRIG_KEYS=SIGLIST.map(x=>x[0]);
 const tn=k=>(TRIG[k]||OLDTRIG[k]||{name:k}).name;
-const OLDTRIG={breakout:{name:'Volume spike'},squeeze:{name:'Quiet range breakout'},fundrsi:{name:'Funding extreme'},d30:{name:'30-day high / low'},pdh:{name:"Yesterday's high / low"},tr1h:{name:'1h trend flip'},tr4h:{name:'4h trend flip'},ma200:{name:'Crossed 200-day average'},rsbtc:{name:'Strength vs Bitcoin'},lsr:{name:'Crowd too one-sided'},top:{name:'Top traders flipped'},fund:{name:'Funding extreme'},oi:{name:'Open interest surge'},taker:{name:'Aggressive buyers / sellers'},liq:{name:'Liquidation flush'},orb:{name:'Opening range breakout'}};
+const OLDTRIG={breakout:{name:'Volume spike'},squeeze:{name:'Quiet range breakout'},fundrsi:{name:'Funding extreme'},d30:{name:'30-day high / low'},pdh:{name:"Yesterday's high / low"},tr1h:{name:'1h trend flip'},tr4h:{name:'4h trend flip'},ma200:{name:'Crossed 200-day average'},rsbtc:{name:'Strength vs Bitcoin'},lsr:{name:'Crowd too one-sided'},top:{name:'Top traders flipped'},fund:{name:'Funding extreme'},oi:{name:'Open interest surge'},taker:{name:'Aggressive buyers / sellers'},liq:{name:'Liquidation flush'},stoch:{name:'Stochastic RSI'},macd:{name:'MACD crossover'},roc:{name:'Rate of change'},orb:{name:'Opening range breakout'}};
 const LIVE_ONLY=new Set();
 function h1cache(c){const h=c.h1;if(!c._h1x||c._h1x.len!==h.length||c._h1x.t0!==h[0].t){const cl=h.map(x=>x.c);c._h1x={len:h.length,t0:h[0].t,e20:emaS(cl,20),e50:emaS(cl,50)}}return c._h1x}
 function emaN(a,n){const o=new Array(a.length).fill(NaN);const k=2/(n+1);let st=-1,cnt=0,sum=0;for(let i=0;i<a.length;i++){const v=a[i];if(isNaN(v))continue;if(st<0){sum+=v;cnt++;if(cnt===n){st=i;o[i]=sum/n}}else o[i]=v*k+o[i-1]*(1-k)}return o}
@@ -369,7 +369,7 @@ function dpack(c,t){const d=c.d1||[];const jd=closedBefore(d,D1,t);if(jd<20)retu
   if(!c._dcl||c._dcl.n!==d.length||c._dcl.t!==d[d.length-1].t){const cl=d.map(x=>x.c);c._dcl={n:d.length,t:d[d.length-1].t,cl,s20:smaN(cl,20),s50:smaN(cl,50),s200:smaN(cl,200)}}
   const D=c._dcl;let H=-Infinity,L=Infinity;const full=jd>=200;for(let j=Math.max(0,jd-364);j<=jd;j++){H=Math.max(H,d[j].h);L=Math.min(L,d[j].l)}
   return {jd,d,H,L,full,s20:D.s20[jd],s50:D.s50[jd],s200:D.s200[jd],p50:D.s50[jd-1],p200:D.s200[jd-1]}}
-const GROUPS={mom:'Momentum',trend:'Trend',lvl:'Price levels',vol:'Volume & volatility',intra:'Intraday'};
+const GROUPS={mom:'Momentum',trend:'Trend',lvl:'Price levels',vol:'Volume & volatility',intra:'Intraday',pos:'Positioning'};
 const GTAG={tech:'TECH',pos:'POS',fund:'FUND',mkt:'MKT'};
 
 /* ============================== state ============================== */
@@ -386,12 +386,13 @@ function rsiS(c,n=14){const o=new Array(c.length).fill(NaN);if(c.length<=n)retur
 function atrS(b,n=14){const o=new Array(b.length).fill(NaN);if(b.length<=n)return o;const tr=b.map((x,i)=>i?Math.max(x.h-x.l,Math.abs(x.h-b[i-1].c),Math.abs(x.l-b[i-1].c)):x.h-x.l);let s=0;for(let i=1;i<=n;i++)s+=tr[i];o[n]=s/n;for(let i=n+1;i<b.length;i++)o[i]=(o[i-1]*(n-1)+tr[i])/n;return o}
 function series(b){
   const n=b.length,c=b.map(x=>x.c),v=b.map(x=>x.v);
-  const X={e9:emaS(c,9),e21:emaS(c,21),rsi:rsiS(c,14),atr:atrS(b,14),bbU:[],bbL:[],bbW:[],vavg:[],hh:[],ll:[],vwap:[],dayN:[]};
-  let cpv=0,cv=0,day=-1,dn=0;
+  const X={f9:[],f21:[],q15:[],e9:emaS(c,9),e21:emaS(c,21),rsi:rsiS(c,14),atr:atrS(b,14),bbU:[],bbL:[],bbW:[],vavg:[],hh:[],ll:[],vwap:[],dayN:[]};
+  let cpv=0,cv=0,day=-1,dn=0,a9=NaN,a21=NaN,nq=0;const k9=2/10,k21=2/22;
   for(let i=0;i<n;i++){
     if(i>=19){let s=0;for(let j=i-19;j<=i;j++)s+=c[j];const m=s/20;let q=0;for(let j=i-19;j<=i;j++)q+=(c[j]-m)**2;const sd=Math.sqrt(q/20);X.bbU[i]=m+2*sd;X.bbL[i]=m-2*sd;X.bbW[i]=m?4*sd/m:NaN}else{X.bbU[i]=X.bbL[i]=X.bbW[i]=NaN}
     if(i>=20){let s=0,hh=-Infinity,ll=Infinity;for(let j=i-20;j<i;j++){s+=v[j];if(b[j].h>hh)hh=b[j].h;if(b[j].l<ll)ll=b[j].l}X.vavg[i]=s/20;X.hh[i]=hh;X.ll[i]=ll}else{X.vavg[i]=X.hh[i]=X.ll[i]=NaN}
     const d=Math.floor(b[i].t/D1);if(d!==day){day=d;cpv=0;cv=0;dn=0}
+    if((b[i].t+M5)%(3*M5)===0){nq++;a9=isNaN(a9)?c[i]:a9+k9*(c[i]-a9);a21=isNaN(a21)?c[i]:a21+k21*(c[i]-a21);X.q15[i]=nq>=30}else X.q15[i]=false;X.f9[i]=a9;X.f21[i]=a21;
     const tp=(b[i].h+b[i].l+b[i].c)/3;cpv+=tp*v[i];cv+=v[i];dn++;X.vwap[i]=cv?cpv/cv:c[i];X.dayN[i]=dn;
   }
   return X;
@@ -468,13 +469,11 @@ async function loadHistory(){
   }catch(e){}
 }
 
-async function refreshDerivs(){if(booted)scheduleRender();return;
-  // open interest (5m points) + retail long/short ratio, every 5 minutes
+async function refreshDerivs(){
+  // open interest (5m points, last 2.5h) every 5 minutes
   await pool(LIST,4,async c=>{
-    try{const o=await getJSON(`${FAPI}/futures/data/openInterestHist?symbol=${c.sym}&period=5m&limit=30`,1);c.oi=o.map(x=>({t:+x.timestamp,v:+x.sumOpenInterest,usd:+x.sumOpenInterestValue}))}catch(e){}
-    try{const l=await getJSON(`${FAPI}/futures/data/globalLongShortAccountRatio?symbol=${c.sym}&period=5m&limit=1`,1);if(l&&l[0])c.ls=+l[0].longShortRatio}catch(e){}
-    try{const l=await getJSON(`${FAPI}/futures/data/topLongShortPositionRatio?symbol=${c.sym}&period=5m&limit=6`,1);if(l&&l.length){c.topH=l.map(x=>+x.longShortRatio);c.top=c.topH[c.topH.length-1]}}catch(e){}
-    if(booted){computeChips(c);checkOI(c)}
+    try{const o=await getJSON(`${FAPI}/futures/data/openInterestHist?symbol=${c.sym}&period=5m&limit=30`,1);if(o&&o.length)c.oi=o.map(x=>({t:+x.timestamp,v:+x.sumOpenInterest}))}catch(e){}
+    if(booted)computeChips(c);
   });
   if(booted)scheduleRender();
 }
@@ -498,18 +497,14 @@ function context(c,X,i,live){
   if(I&&j>=30){
     const r=I.rsi[j];if(r<=30)add('rsi',1,`RSI ${r.toFixed(0)}: oversold`,'1h RSI below 30. Selling is stretched.');else if(r>=70)add('rsi',-1,`RSI ${r.toFixed(0)}: overbought`,'1h RSI above 70. Buying is stretched.');
     for(let q=j;q>j-6&&q>0;q--)if(I.div[q]){add('rsidiv',I.div[q],I.div[q]>0?'Bullish RSI divergence':'Bearish RSI divergence',I.div[q]>0?'Price made a new low but RSI did not. Selling is losing force.':'Price made a new high but RSI did not. Buying is losing force.');break}
-    const K=I.k[j];if(K<20)add('stoch',1,`Stoch RSI ${K.toFixed(0)}: oversold`,'1h Stochastic RSI %K below 20.');else if(K>80)add('stoch',-1,`Stoch RSI ${K.toFixed(0)}: overbought`,'1h Stochastic RSI %K above 80.');
-    if(!isNaN(I.sig[j]))add('macd',I.macd[j]>I.sig[j]?1:-1,I.macd[j]>I.sig[j]?'MACD bullish':'MACD bearish',`1h MACD is ${I.macd[j]>I.sig[j]?'above':'below'} its signal line.`);
-    const ro=I.roc[j],ra=I.rocAvg[j];if(ra>0){if(ro>=1.5*ra)add('roc',1,`Up ${ro.toFixed(1)}% in 12h`,`A 12-hour gain well above the usual ${ra.toFixed(1)}%.`);else if(ro<=-1.5*ra)add('roc',-1,`Down ${(-ro).toFixed(1)}% in 12h`,`A 12-hour drop well beyond the usual ${ra.toFixed(1)}%.`)}
     if(!isNaN(I.e200[j])){if(I.e20[j]>I.e50[j]&&I.e50[j]>I.e200[j])add('stack',1,'EMAs stacked up','On the 1h chart the 20 EMA is above the 50, which is above the 200.');else if(I.e20[j]<I.e50[j]&&I.e50[j]<I.e200[j])add('stack',-1,'EMAs stacked down','On the 1h chart the 20 EMA is below the 50, which is below the 200.')}
+    if(I.e50[j]>0){const d5=(p/I.e50[j]-1)*100;add('ma',d5>0?1:-1,d5>0?'Above 1h 50 EMA':'Below 1h 50 EMA',`Price is ${Math.abs(d5).toFixed(2)}% ${d5>0?'above':'below'} the 1h 50 EMA (${P(c,I.e50[j])}).`)}
     if(I.st[j])add('st',I.st[j],I.st[j]>0?'Supertrend up':'Supertrend down',`The 1h Supertrend (10, 3) points ${I.st[j]>0?'up':'down'}.`);
     if(I.adx[j]>=25){const u=I.pdi[j]>I.mdi[j];add('adx',u?1:-1,`${u?'Strong uptrend':'Strong downtrend'} (ADX ${I.adx[j].toFixed(0)})`,`1h ADX is ${I.adx[j].toFixed(0)}, with the ${u?'+DI':'−DI'} line on top.`)}
     if(I.cl[j]>I.ku[j])add('kelt',1,'Above Keltner channel','The last 1h candle closed above the upper Keltner channel.');else if(I.cl[j]<I.kl[j])add('kelt',-1,'Below Keltner channel','The last 1h candle closed below the lower Keltner channel.');
   }
   const D=dpack(c,t);
   if(D){
-    if(D.s200>0){if(p>D.s50&&p>D.s200)add('ma',1,'Above 50 and 200-day averages',`50-day ${P(c,D.s50)}, 200-day ${P(c,D.s200)}.`);else if(p<D.s50&&p<D.s200)add('ma',-1,'Below 50 and 200-day averages',`50-day ${P(c,D.s50)}, 200-day ${P(c,D.s200)}.`);
-      add('cross',D.s50>D.s200?1:-1,D.s50>D.s200?'Golden cross':'Death cross',`The 50-day average is ${D.s50>D.s200?'above':'below'} the 200-day average.`)}
     if(D.full){if(p>=D.H*0.97)add('h52',1,p>D.H?'Above 52-week high':'Near 52-week high',`52-week high ${P(c,D.H)}.`);else if(p<=D.L*1.03)add('h52',-1,p<D.L?'Below 52-week low':'Near 52-week low',`52-week low ${P(c,D.L)}.`)}
   }
   if(i>=289){let H=-Infinity,L=Infinity;for(let q=i-288;q<i;q++){H=Math.max(H,b[q].h);L=Math.min(L,b[q].l)}
@@ -517,11 +512,19 @@ function context(c,X,i,live){
   {let v=0,a=0;for(let q=ic-11;q<=ic;q++)v+=b[q].v;for(let q=ic-23;q<=ic-12;q++)a+=b[q].v;const mv=(b[ic].c-b[ic-11].o)/b[ic-11].o;
     if(a>0&&v>=2*a&&mv)add('vol',mv>0?1:-1,`Volume ${(v/a).toFixed(1)}x last hour`,`The last hour traded ${(v/a).toFixed(1)}x the hour before, with price ${mv>0?'up':'down'}.`)}
   if(b[ic].c>X.bbU[ic])add('sqz',1,'Above upper Bollinger band','The last 5m candle closed above the upper band.');else if(b[ic].c<X.bbL[ic])add('sqz',-1,'Below lower Bollinger band','The last 5m candle closed below the lower band.');
+  if(X.f21[i]>0)add('cross',X.f9[i]>X.f21[i]?1:-1,X.f9[i]>X.f21[i]?'15m EMAs up':'15m EMAs down',`On the 15m chart the 9 EMA is ${X.f9[i]>X.f21[i]?'above':'below'} the 21 EMA.`);
+  {let v=0,tb=0;for(let q=ic-11;q<=ic;q++){if(b[q].tb==null){v=0;break}v+=b[q].v;tb+=b[q].tb}
+    if(v>0){const sh=tb/v;if(sh>0.55)add('taker',1,`Buyers ${Math.round(sh*100)}%`,`${Math.round(sh*100)}% of the last hour's volume was aggressive buying.`);else if(sh<0.45)add('taker',-1,`Sellers ${Math.round((1-sh)*100)}%`,`${Math.round((1-sh)*100)}% of the last hour's volume was aggressive selling.`)}}
+  {const f=fundingAt(c,t,live);if(f!=null){const fp=f*100;if(fp>=0.05)add('fund',-1,`Funding ${pct(fp,3)}: longs crowded`,'Longs pay a high funding rate. Crowded longs can unwind quickly.');else if(fp<=-0.02)add('fund',1,`Funding ${pct(fp,3)}: shorts crowded`,'Shorts pay longs. A squeeze is more likely on any pop.')}}
+  {const oc=oiChg(c,t);if(oc!=null&&oc>=CFG.oiPct&&ic>=12){const pc=(b[ic].c/b[ic-12].c-1)*100;if(Math.abs(pc)>=0.5)add('oi',pc>0?1:-1,`Open interest +${oc.toFixed(1)}% (1h)`,`New positions are opening while price moved ${pct(pc)}. Fresh money is behind the move.`)}}
   if(X.dayN[i]>=12){const dv=(p-X.vwap[i])/X.vwap[i]*100;if(Math.abs(dv)>=0.3)add('vwap',dv>0?1:-1,dv>0?'Above VWAP':'Below VWAP',`Price is ${Math.abs(dv).toFixed(2)}% ${dv>0?'above':'below'} today's VWAP of ${P(c,X.vwap[i])}.`)}
   return out;
 }
 function computeChips(c){const b=c.bars;if(b.length<60)return;const X=c._X||(c._X=series(b));c.chips=context(c,X,b.length-1,true)}
 function liqSum(c,win){const now=Date.now();let L=0,Sh=0;c.liq=c.liq.filter(x=>now-x.t<30*60000);for(const x of c.liq)if(now-x.t<win){x.side==='SELL'?L+=x.usd:Sh+=x.usd}return {long:L,short:Sh}}
+function fundingAt(c,t,live){if(live)return c.funding!=null?c.funding:null;const f=c.fh;if(!f||!f.length)return null;let r=null;for(let q=f.length-1;q>=0;q--)if(f[q].t<=t){r=f[q].r;break}return r}
+function oiAt(c,t){const o=c.oi;if(!o||!o.length)return null;for(let q=o.length-1;q>=0;q--)if(o[q].t<=t)return o[q].t>t-30*60000?o[q].v:null;return null}
+function oiChg(c,t){const a=oiAt(c,t),z=oiAt(c,t-H1);return a&&z?(a/z-1)*100:null}
 function liqThr(c){return c.rank<=10?1.5e6:c.rank<=30?4e5:1.2e5}
 
 /* ============================== trade triggers ============================== */
@@ -538,13 +541,6 @@ function evalBar(c,X,i,live){
     else if(r0>70&&r1<=70)add('rsi',-1,`1h RSI was overbought at ${r0.toFixed(0)} and dropped back to ${r1.toFixed(0)}. Buying looks exhausted.`);
     if(I.div[j]>0)add('rsidiv',1,`Price made a new 24-hour low but 1h RSI (${r1.toFixed(0)}) made a higher low, and the candle closed up. Selling is losing force.`);
     else if(I.div[j]<0)add('rsidiv',-1,`Price made a new 24-hour high but 1h RSI (${r1.toFixed(0)}) made a lower high, and the candle closed down. Buying is losing force.`);
-    const k0=I.k[j-1],k1=I.k[j],d0=I.d[j-1],d1=I.d[j];
-    if(k0<=d0&&k1>d1&&k0<20)add('stoch',1,`1h Stoch RSI turned up from oversold (%K ${k1.toFixed(0)} crossed above %D).`);
-    else if(k0>=d0&&k1<d1&&k0>80)add('stoch',-1,`1h Stoch RSI turned down from overbought (%K ${k1.toFixed(0)} crossed below %D).`);
-    if(I.macd[j-1]<=I.sig[j-1]&&I.macd[j]>I.sig[j])add('macd',1,'The 1h MACD line just crossed above its signal line. Upward momentum is building.');
-    else if(I.macd[j-1]>=I.sig[j-1]&&I.macd[j]<I.sig[j])add('macd',-1,'The 1h MACD line just crossed below its signal line. Downward momentum is building.');
-    const ra=I.rocAvg[j];if(ra>0){if(I.roc[j-1]<1.5*ra&&I.roc[j]>=1.5*ra)add('roc',1,`Price is up ${I.roc[j].toFixed(1)}% in 12 hours, well above the usual ${ra.toFixed(1)}%. Momentum is unusually strong.`);
-      else if(I.roc[j-1]>-1.5*ra&&I.roc[j]<=-1.5*ra)add('roc',-1,`Price is down ${(-I.roc[j]).toFixed(1)}% in 12 hours, well beyond the usual ${ra.toFixed(1)}%. Momentum is unusually weak.`)}
     if(!isNaN(I.e200[j-1])){const su=q=>I.e20[q]>I.e50[q]&&I.e50[q]>I.e200[q],sd=q=>I.e20[q]<I.e50[q]&&I.e50[q]<I.e200[q];
       if(su(j)&&!su(j-1))add('stack',1,'On the 1h chart the 20, 50 and 200 EMAs just lined up upward (20 > 50 > 200). The trend is up on every horizon.');
       else if(sd(j)&&!sd(j-1))add('stack',-1,'On the 1h chart the 20, 50 and 200 EMAs just lined up downward (20 < 50 < 200). The trend is down on every horizon.')}
@@ -559,17 +555,26 @@ function evalBar(c,X,i,live){
   if(D&&vr>=1.5){
     if(D.full){if(up&&k.c>D.H&&p.c<=D.H)add('h52',1,`Closed at ${P(c,k.c)}, above the 52-week high of ${P(c,D.H)}, on ${vx}.`);
       else if(dn&&k.c<D.L&&p.c>=D.L)add('h52',-1,`Closed at ${P(c,k.c)}, below the 52-week low of ${P(c,D.L)}, on ${vx}.`)}
-    for(const [n,v] of [[200,D.s200],[50,D.s50],[20,D.s20]]){if(!(v>0))continue;
-      if(up&&k.c>v&&p.c<=v){add('ma',1,`Crossed above the ${n}-day average (${P(c,v)}) on ${vx}.`);break}
-      if(dn&&k.c<v&&p.c>=v){add('ma',-1,`Crossed below the ${n}-day average (${P(c,v)}) on ${vx}.`);break}}
   }
-  if(D&&D.s200>0&&D.p200>0&&t-(D.d[D.jd].t+D1)<H1){
-    if(D.s50>D.s200&&D.p50<=D.p200)add('cross',1,`Golden cross: the 50-day average just moved above the 200-day average (${P(c,D.s200)}).`);
-    else if(D.s50<D.s200&&D.p50>=D.p200)add('cross',-1,`Death cross: the 50-day average just moved below the 200-day average (${P(c,D.s200)}).`)}
   // ---- 5m price and volume
   if(i>=289&&vr>=1.5&&!out.some(x=>x.key==='h52')){let H=-Infinity,L=Infinity;for(let q=i-288;q<i;q++){H=Math.max(H,b[q].h);L=Math.min(L,b[q].l)}
     if(up&&k.c>H&&p.c<=H)add('range24',1,`Closed at ${P(c,k.c)}, above the 24-hour high of ${P(c,H)}, on ${vx}.`);
     else if(dn&&k.c<L&&p.c>=L)add('range24',-1,`Closed at ${P(c,k.c)}, below the 24-hour low of ${P(c,L)}, on ${vx}.`)}
+  if(vr>=1.5&&I&&j>=60&&I.e50[j]>0){const v=I.e50[j];
+    if(up&&k.c>v&&p.c<=v)add('ma',1,`Closed at ${P(c,k.c)}, above the 1h 50 EMA (${P(c,v)}), on ${vx}.`);
+    else if(dn&&k.c<v&&p.c>=v)add('ma',-1,`Closed at ${P(c,k.c)}, below the 1h 50 EMA (${P(c,v)}), on ${vx}.`)}
+  if(X.q15[i]){let pq=i-3;if(pq>0&&X.f21[pq]>0){
+    if(X.f9[pq]<=X.f21[pq]&&X.f9[i]>X.f21[i])add('cross',1,`On the 15m chart the 9 EMA just crossed above the 21 EMA (${P(c,X.f21[i])}). Short-term trend turned up.`);
+    else if(X.f9[pq]>=X.f21[pq]&&X.f9[i]<X.f21[i])add('cross',-1,`On the 15m chart the 9 EMA just crossed below the 21 EMA (${P(c,X.f21[i])}). Short-term trend turned down.`)}}
+  if(k.tb!=null&&k.v>0&&vr>=2){const sh=k.tb/k.v;
+    if(sh>=0.62&&up)add('taker',1,`${Math.round(sh*100)}% of this candle's ${vx} was aggressive buying. Buyers are paying up to get in.`);
+    else if(sh<=0.38&&dn)add('taker',-1,`${Math.round((1-sh)*100)}% of this candle's ${vx} was aggressive selling. Sellers are hitting the bids.`)}
+  {const f=fundingAt(c,t,live);if(f!=null){const fp=f*100,xd=p.c>=X.e21[i-1]&&k.c<X.e21[i]&&dn,xu=p.c<=X.e21[i-1]&&k.c>X.e21[i]&&up;
+    if(fp>=0.05&&xd)add('fund',-1,`Funding is ${pct(fp,3)}, so longs are crowded and paying to stay in. Price just dropped below its short-term average.`);
+    else if(fp<=-0.02&&xu)add('fund',1,`Funding is ${pct(fp,3)}, so shorts are crowded and paying to stay in. Price just climbed above its short-term average.`)}}
+  {const o1=oiChg(c,t),o0=oiChg(c,t-M5);if(o1!=null&&o1>=CFG.oiPct&&(o0==null||o0<CFG.oiPct)&&i>=12){const pc=(k.c/b[i-12].c-1)*100;
+    if(pc>=1&&up)add('oi',1,`Open interest rose ${o1.toFixed(1)}% in the last hour while price rose ${pc.toFixed(2)}%. New longs are pushing the move.`);
+    else if(pc<=-1&&dn)add('oi',-1,`Open interest rose ${o1.toFixed(1)}% in the last hour while price fell ${(-pc).toFixed(2)}%. New shorts are pushing the move.`)}}
   if(vr>=CFG.volMult){
     if(k.c>X.hh[i]&&up)add('vol',1,`Closed above the 20-candle high of ${P(c,X.hh[i])} on ${vx}. Heavy-volume breakouts tend to carry on.`);
     else if(k.c<X.ll[i]&&dn)add('vol',-1,`Closed below the 20-candle low of ${P(c,X.ll[i])} on ${vx}. Heavy-volume breakdowns tend to carry on.`)}
@@ -581,15 +586,6 @@ function evalBar(c,X,i,live){
     if(p.c<X.vwap[i-1]&&k.c>X.vwap[i]&&X.e9[i]>X.e21[i])add('vwap',1,`Moved back above today's VWAP (${P(c,X.vwap[i])}) on ${vx}. Buyers are back in control.`);
     else if(p.c>X.vwap[i-1]&&k.c<X.vwap[i]&&X.e9[i]<X.e21[i])add('vwap',-1,`Dropped below today's VWAP (${P(c,X.vwap[i])}) on ${vx}. Sellers have taken over.`)}
   return out;
-}
-function checkOI(c){
-  if(!CFG.trig.oi||c.oi.length<4||c.bars.length<120)return;
-  const o=c.oi,ch=(o[o.length-1].v/o[o.length-4].v-1)*100;
-  const b=c.bars,i=b.length-2;const pc=(b[i].c/b[i-3].c-1)*100;
-  if(ch>=CFG.oiPct&&Math.abs(pc)>=1){
-    const X=series(b);
-    makeSignal(c,X,i,[{key:'oi',dir:pc>0?1:-1,why:`Open interest rose ${pct(ch,1)} in 15 minutes while price moved ${pct(pc)}. New ${pc>0?'longs':'shorts'} are pushing the move, which often extends.`}],false,{oiChg:ch});
-  }
 }
 function confScore(c,X,i,dir,trigs,ctx){
   let s=40+10*(trigs.length-1);const parts=[];
@@ -718,6 +714,8 @@ async function runBacktest(){
   const mk=async src=>{const o={sym:src.sym,base:src.base,name:src.name,rank:src.rank,tick:src.tick,mult:src.mult,d1:src.d1||[],fund:null,oi:[],liq:[],ls:null,top:null,funding:null};
     o.bars=await fetchRange(src.sym,'5m',M5,warm,end);o.h1=await fetchRange(src.sym,'1h',H1,warm-25*D1,end);
     try{const f=await slowJSON(`${FAPI}/fapi/v1/fundingRate?symbol=${src.sym}&startTime=${warm}&limit=1000`);o.fh=(f||[]).map(x=>({t:+x.fundingTime,r:+x.fundingRate}))}catch(e){o.fh=[]}
+    try{let from=Math.max(warm,Date.now()-29*D1);while(from<end){const r=await slowJSON(`${FAPI}/futures/data/openInterestHist?symbol=${src.sym}&period=15m&startTime=${from}&endTime=${end}&limit=500`);if(!r||!r.length)break;
+      for(const x of r)o.oi.push({t:+x.timestamp,v:+x.sumOpenInterest});from=+r[r.length-1].timestamp+15*60000;if(r.length<500)break}}catch(e){}
     return o};
   try{
     
@@ -742,7 +740,7 @@ function groupTable(title,rows){return `<div class="sec" style="margin-bottom:14
 function renderBacktest(){
   lastKeys='';
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}"${btRun?' disabled':''}>${l} <span class="ck">✓</span></button>`).join('');
-  let h=`<div class="banner">See how the signals would have done in the past. This downloads price history from Binance and replays every 5-minute candle with the same rules. It takes 2 to 6 minutes, so keep the page open.<br><span class="mut">Every signal uses price and volume only, so all of them are tested the same way as live. Fees aren't included. Results are % on margin at the suggested leverage.</span></div>
+  let h=`<div class="banner">See how the signals would have done in the past. This downloads price history from Binance and replays every 5-minute candle with the same rules. It takes 2 to 6 minutes, so keep the page open.<br><span class="mut">Funding uses Binance's funding history. Open interest history only goes back 30 days. Fees aren't included. Results are % on margin at the suggested leverage.</span></div>
   <div class="sec"><h4>Coins</h4><div class="subbar">${pills('btcoins',[[20,'Top 20'],[50,'Top 50'],[100,'Top 100']],BTCFG.coins)}</div>
   <h4>Period</h4><div class="subbar">${pills('btdays',[[7,'7 days'],[14,'14 days'],[30,'30 days']],BTCFG.days)}</div>
   <div style="display:flex;gap:10px;margin:4px 0 16px">${btRun?`<button class="btn ghost" id="btCancel">Stop</button>`:`<button class="btn" id="btRun">${BT?'Run again':'Run backtest'}</button>`}</div></div>`;
@@ -1047,7 +1045,7 @@ function openSettings(){
     <div class="field"><label for="fML">Max margin loss at stop (%)</label><input type="number" id="fML" min="5" max="60" value="${CFG.marginLoss}"><small>Leverage is lowered until a stop-out costs at most this share of margin.</small></div></div></div>
     <div class="sec"><h4>Triggers</h4><div class="form">${T}</div>
     <div class="row2" style="margin-top:10px"><div class="field"><label for="fVol">Breakout volume multiple</label><input type="number" id="fVol" min="1.5" max="10" step="0.5" value="${CFG.volMult}"></div>
-    <div class="field"><label for="fOI">OI surge (% in 15m)</label><input type="number" id="fOI" min="1" max="20" step="0.5" value="${CFG.oiPct}"></div></div></div>
+    <div class="field"><label for="fOI">OI surge (% in 1 hour)</label><input type="number" id="fOI" min="1" max="20" step="0.5" value="${CFG.oiPct}"></div></div></div>
     <div class="sec"><h4>Alerts</h4><label class="toggle"><input type="checkbox" id="fAlerts" ${CFG.alerts?'checked':''}> Sound, vibration and notifications for new trades</label>
     <div class="field" style="margin-top:10px"><label for="fMin">Alert only at confidence of at least</label><input type="number" id="fMin" min="0" max="95" step="5" value="${CFG.minConf}"><small>Alerts work while this page stays open.</small></div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="fSave">Save</button><button class="btn ghost" id="fReset">Reset to defaults</button></div>
