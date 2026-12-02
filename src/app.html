@@ -153,7 +153,12 @@ h1 .ttl{display:inline-flex;align-items:center;gap:10px}
 .cfoot .st{margin-left:auto}
 .callcard{padding:0;background:none;border:none}
 .callcard .spark{height:120px;margin:0 -4px}
-body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
+.more{display:flex;flex-direction:column;gap:12px;min-width:0;max-width:100%}
+.more>*{min-width:0;max-width:100%}
+body.nodetails .card .more{display:none}
+.chev{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;background:transparent;border:0;border-top:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600;padding:9px 0 0;cursor:pointer}
+.chev svg{width:16px;height:16px;transition:transform .15s}
+body:not(.nodetails) .chev svg{transform:rotate(180deg)}
 .callcard .sumline{margin-top:-2px;font-size:14px}
 .callcard .chips{padding-left:0;gap:6px}
 .callcard .chip{font-size:12.5px;padding:5px 9px;border-radius:10px}
@@ -261,7 +266,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.9 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.11 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -298,7 +303,7 @@ async function pool(items,n,fn){let i=0;const run=async()=>{while(i<items.length
 /* ============================== config ============================== */
 const DEF={account:1000,riskPct:1,tpR:2,maxLev:10,maxLevSmall:5,marginLoss:20,volMult:3,oiPct:4,rsiHi:80,rsiLo:20,minConf:55,alerts:false,
   trig:{rsi:true,rsidiv:false,stack:true,ma:false,cross:false,st:false,adx:false,h52:true,range24:true,vol:true,sqz:false,kelt:true,vwap:true,taker:true,fund:false,oi:true},
-  sides:{long:true,short:true},grades:{low:false,med:true,high:true},caps:{large:true,mid:true,small:true},vols:{top:true,mid:true,rest:true},zoneOnly:true,cfgv:3};
+  sides:{long:true,short:true},grades:{low:false,med:true,high:true},caps:{large:true,mid:true,small:true},vols:{top:true,mid:true,rest:true},zoneOnly:true,details:false,miniTf:'1D',cfgv:3};
 let CFG=Object.assign({},DEF,LS.get('ps.cfg',{})); CFG.trig=Object.assign({},DEF.trig,CFG.trig||{});
 for(const k of ['sides','grades','caps','vols'])CFG[k]=Object.assign({},DEF[k],CFG[k]||{});
 if((CFG.cfgv||0)<2){for(const k of ['fund','rsidiv','ma','sqz','adx','st','cross'])CFG.trig[k]=false;if(CFG.dir==='long')CFG.sides.short=false;if(CFG.dir==='short')CFG.sides.long=false;CFG.cfgv=2;try{localStorage.setItem('ps.cfg',JSON.stringify(CFG))}catch(e){}}
@@ -820,16 +825,16 @@ function tradeBlock(c,s,coin){
   return `<div class="call ${cls}${s.done?' done':''}">
     <div class="chead"><div class="cl">
       <div class="cn">${coin?`<h3>${esc(c.name)}</h3>`:''}<span class="sidepill ${cls}">${s.dir>0?'Long':'Short'} ${s.lev}x</span></div>
-      <div class="cv"><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span><span>${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}</span></div></div>
+      <div class="cv"><span class="gr ${grade(s.conf)}">${grade(s.conf)} · ${s.conf}</span></div></div>
       <div class="exp ${box.cl}"><b>${fP(box.v,0)}</b><span>${box.l}</span></div></div>
     <div class="lv3"><div><span>Stop loss</span><b>${P(c,s.sl)}</b></div><div class="mid"><span>Entry range ${ztag}</span><b class="zr">${zoneTxt(c,s)}</b></div><div class="r"><span>Target</span><b>${P(c,TP)}</b></div></div>
     <div class="rbar" aria-hidden="true"><div class="ln"></div><div class="end sl"></div><div class="end tp"></div>
       <div class="zone ${zc}" style="left:${Math.min(za,zb)}%;width:${Math.max(1.5,Math.abs(zb-za))}%"></div>
       ${px?`<div class="now" style="left:${pos(px)}%"></div>`:''}
       <span class="lb l down">${fP(-k,0)}</span>${px?`<span class="lb m" style="left:${clamp(pos(px),14,86)}%">Now <b>${P(c,px)}</b> <span class="${liveP>=0?'up':'down'}">${fP(liveP)}</span></span>`:''}<span class="lb r up">${fP(TR*k,0)}</span></div>
-    ${coin?`<div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
-    <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>`:''}
-    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>tn(t.key)).join(' + '))}</span><span>${esc(vfmt(s.t))}</span>${coin&&!s.done?'':`<span class="st ${st[1]}">${st[0]}</span>`}</div>${coin?`<div class="sumline">${ICON_SPARK}${sumLine(c)}</div>${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},6)}</div>`:''}`:''}</div>`;
+    <div class="cfoot"><span class="trg">${esc(s.trigs.map(t=>tn(t.key)).join(' + '))}</span><span>Created ${esc(vfmt(s.t))}</span><span>${s.done?'Closed':'Valid till'} ${esc(vfmt(s.done?(s.endT||s.t)+M5:s.t+D1))}</span>${coin&&!s.done?'':`<span class="st ${st[1]}">${st[0]}</span>`}</div>${coin?`<div class="more"><div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
+    <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${CFG.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
+    <div class="sumline">${ICON_SPARK}${sumLine(c)}</div>${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},6)}</div>`:''}</div><button class="chev" data-more="1" aria-expanded="${CFG.details!==false}">${CFG.details!==false?'Hide':'Show'} chart &amp; signals <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`:''}</div>`;
 }
 function chipsHtml(c,limit){const xs=c.chips.slice().sort((a,b)=>Math.abs(b.tone)-Math.abs(a.tone));const show=limit?xs.slice(0,limit):xs;
   return show.map(x=>`<span class="chip ${x.tone>0?'b':x.tone<0?'s':''}" title="${esc(x.detail)}">${esc(x.label)}</span>`).join('')+(limit&&xs.length>limit?`<span class="chip mut">+${xs.length-limit} more</span>`:'')}
@@ -842,18 +847,19 @@ function cardHtml(c){
       <div class="cprice"><span class="p num">${P(c,c.last)}</span><span class="ch num ${ch>=0?'up':'down'}">${pct(ch)}</span><span class="lbl">24h</span></div>
       <div class="cmeta">${metaLine(c)}</div></div>
       <button class="iconbtn watch" data-watch="${esc(c.sym)}" aria-pressed="${WATCH.has(c.sym)}" aria-label="Add to watchlist">${ICON_BM}</button></div>
-    <div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
-    <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${c.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
     ${s?tradeBlock(c,s):''}
+    <div class="more"><div class="spark"><canvas data-spark="${esc(c.sym)}"></canvas></div>
+    <div class="tfrow minitf">${Object.keys(MINI).map(t=>`<button class="pill" data-mini="${t}" data-sym="${esc(c.sym)}" aria-pressed="${CFG.miniTf===t}">${t} <span class="ck">✓</span></button>`).join('')}</div>
     <div class="sumline">${ICON_SPARK}${sumLine(c)}</div>
-    ${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},5)}</div>`:''}
+    ${c.chips.some(x=>x.tone)?`<div class="chips">${chipsHtml({chips:c.chips.filter(x=>x.tone)},5)}</div>`:''}</div>
+    <button class="chev" data-more="1" aria-expanded="${CFG.details!==false}">${CFG.details!==false?'Hide':'Show'} chart &amp; signals <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
   </article>`;
 }
 
 const MINI={'1H':['b',12],'4H':['b',48],'1D':['b',288],'7D':['h',168],'1M':['d',30],'3M':['d',90],'1Y':['d',365]};
 function drawSpark(cv,c,hi){
   const r=cv.getBoundingClientRect();if(!r.width)return;const dpr=window.devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
-  const [src,n]=MINI[c.miniTf]||MINI['1D'];const arr=src==='b'?c.bars:src==='h'?c.h1:(c.d1||[]);
+  const tfm=CFG.miniTf||'1D';const [src,n]=MINI[tfm]||MINI['1D'];const arr=src==='b'?c.bars:src==='h'?c.h1:(c.d1||[]);
   let pts=arr.slice(-n).map(x=>[x.t,x.c]);
   if(src!=='b'&&c.last&&pts.length)pts.push([Date.now(),c.last]);
   cv._pts=pts;
@@ -869,7 +875,7 @@ function drawSpark(cv,c,hi){
     g.fillStyle=bg;rr(g,lx,ly,tw,19,9.5);g.fill();g.fillStyle=fg;g.fillText(txt,lx+7,ly+13.5);g.fillStyle='#d8dde4';g.beginPath();g.arc(x,y,2.6,0,7);g.fill()};
   label(imx,mx,'#2a2f37','#eceef1',true);label(imn,mn,'#2a2f37','#eceef1',false);
   if(pts.length-1!==imx&&pts.length-1!==imn)label(pts.length-1,pts[pts.length-1][1],up?'#178a63':'#b43a45','#fff',true);
-  g.fillStyle='#5d6470';g.font='11px "Manrope",sans-serif';const f=t=>new Date(t).toLocaleString([], c.miniTf==='1Y'?{month:'short',year:'2-digit'}:src==='b'?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'});
+  g.fillStyle='#5d6470';g.font='11px "Manrope",sans-serif';const f=t=>new Date(t).toLocaleString([], tfm==='1Y'?{month:'short',year:'2-digit'}:src==='b'?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short'});
   g.fillText(f(pts[0][0]),2,H-5);const e=f(pts[pts.length-1][0]);g.fillText(e,W-g.measureText(e).width-2,H-5);
   if(hi!=null&&pts[hi]){const x=X(hi),y=Y(pts[hi][1]);g.strokeStyle='rgba(216,221,228,.5)';g.setLineDash([3,3]);g.beginPath();g.moveTo(x,pt-6);g.lineTo(x,H-pb);g.stroke();g.setLineDash([]);
     g.fillStyle='#fff';g.beginPath();g.arc(x,y,4,0,7);g.fill();
@@ -901,14 +907,14 @@ function render(){
   else{for(const c of xs.slice(0,120)){const el=v.querySelector(`.card[data-sym="${c.sym}"]`);if(!el)continue;const tmp=document.createElement('div');tmp.innerHTML=cardHtml(c);const ne=tmp.firstElementChild;
     // replace everything except the canvas to avoid flicker
     const keep=el.querySelector('.spark'),ns=ne.querySelector('.spark');if(keep&&ns)ns.replaceWith(keep);if(el.classList.contains('flash'))ne.classList.add('flash');el.replaceWith(ne)}}
-  v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const key=c.miniTf+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv._hi!=null)return;if(cv.dataset.k!==key||c.miniTf==='4H'||c.miniTf==='1H'){cv.dataset.k=key;drawSpark(cv,c)}});
+  v.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];const tfm=CFG.miniTf||'1D',key=tfm+':'+c.bars.length+':'+Math.round(cv.getBoundingClientRect().width);if(cv._hi!=null)return;if(cv.dataset.k!==key||tfm==='4H'||tfm==='1H'){cv.dataset.k=key;drawSpark(cv,c)}});
 }
 function chartPill(){return `<button class="pill" data-charts="1" aria-pressed="${CFG.charts!==false}" style="margin-left:auto">Charts ${CFG.charts!==false?'on':'off'} <span class="ck">✓</span></button>`}
-function renderSubbar(){const el=$('#subbar');document.body.classList.toggle('nocharts',CFG.charts===false);
+function renderSubbar(){const el=$('#subbar');document.body.classList.toggle('nodetails',CFG.details===false);
   const cards=['signals','movers','all','watch'].includes(view);if(!cards||!booted){el.hidden=true;return}el.hidden=false;
-  if(view!=='signals'){el.innerHTML=chartPill();return}
+  if(view!=='signals'){el.hidden=true;return}
   const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length,all=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)}).length;
-  el.innerHTML=`<button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">In entry range (${n}) <span class="ck">✓</span></button><button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button>${chartPill()}`}
+  el.innerHTML=`<button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">In entry range (${n}) <span class="ck">✓</span></button><button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button>`}
 function renderStats(){
   const F=SIGNALS.filter(passF),closed=F.filter(s=>s.done),open=F.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length;
   const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN;
@@ -1107,10 +1113,10 @@ document.addEventListener('click',e=>{
   if(t.id==='btCancel'){if(btRun)btRun.cancel=true;return}
   if(t.dataset.logconf!=null){CFG.logConf=+t.dataset.logconf;saveCfg();render();return}
   if(t.dataset.logsrc){CFG.logSrc=t.dataset.logsrc;saveCfg();render();return}
-  if(t.dataset.charts){CFG.charts=CFG.charts===false;saveCfg();renderSubbar();lastKeys='';render();return}
   if(t.dataset.zone){CFG.zoneOnly=t.dataset.zone==='1';saveCfg();lastKeys='';render();return}
   if(t.dataset.watch){e.stopPropagation();const s=t.dataset.watch;WATCH.has(s)?WATCH.delete(s):WATCH.add(s);LS.set('ps.watch',[...WATCH]);t.setAttribute('aria-pressed',WATCH.has(s));if(view==='watch'){lastKeys='';render()}return}
-  if(t.dataset.mini){e.stopPropagation();const c=S[t.dataset.sym];c.miniTf=t.dataset.mini;const card=t.closest('.card');card.querySelectorAll('[data-mini]').forEach(b=>b.setAttribute('aria-pressed',b===t));drawSpark(card.querySelector('canvas'),c);return}
+  if(t.dataset.mini){e.stopPropagation();CFG.miniTf=t.dataset.mini;saveCfg();document.querySelectorAll('[data-mini]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mini===CFG.miniTf));document.querySelectorAll('canvas[data-spark]').forEach(cv=>{const c=S[cv.dataset.spark];if(c){cv._hi=null;drawSpark(cv,c)}});return}
+  if(t.dataset.more){e.stopPropagation();CFG.details=CFG.details===false;saveCfg();document.body.classList.toggle('nodetails',CFG.details===false);lastKeys='';render();return}
   if(t.dataset.tf){sheetTf=t.dataset.tf;document.querySelectorAll('[data-tf]').forEach(b=>b.setAttribute('aria-pressed',b===t));buildChart();loadChart();return}
   if(t.id==='shClose'){closeSheet();return}
   if(t.id==='btnSettings'){openSettings();return}
