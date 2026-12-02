@@ -261,7 +261,7 @@ body.nocharts .card .spark,body.nocharts .card .minitf{display:none}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.8 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-02.9 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -1043,7 +1043,8 @@ let FD=null;
 const XICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 function openSettings(){
   sheetSym=null;FD=JSON.parse(JSON.stringify({sides:CFG.sides,grades:CFG.grades,caps:CFG.caps,vols:CFG.vols}));
-  const T=Object.keys(GROUPS).map(g=>{const ks=TRIG_KEYS.filter(k=>TRIG[k].g===g);return ks.length?`<p class="mut" style="margin:10px 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(GROUPS[g])}</p>`+ks.map(k=>`<label class="toggle"><input type="checkbox" data-trig="${k}" ${CFG.trig[k]!==false?'checked':''}> ${esc(TRIG[k].name)}${WEAK.has(k)?' <span class="mut">· weak in backtest</span>':''}</label>`).join(''):''}).join('');
+  const tgl=k=>`<label class="toggle"><input type="checkbox" data-trig="${k}" ${CFG.trig[k]!==false?'checked':''}> ${esc(TRIG[k].name)}</label>`,hd=t=>`<p class="mut" style="margin:10px 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(t)}</p>`;
+  const T=Object.keys(GROUPS).map(g=>{const ks=TRIG_KEYS.filter(k=>TRIG[k].g===g&&!WEAK.has(k));return ks.length?hd(GROUPS[g])+ks.map(tgl).join(''):''}).join('')+hd('Others (weak in backtest, off by default)')+TRIG_KEYS.filter(k=>WEAK.has(k)).map(tgl).join('');
   $('#sheet').innerHTML=`<div class="shead"><div class="cname"><h3>Filters</h3><div class="cmeta">Applies to Trades, Results and the stats at the top.</div></div><button class="iconbtn" id="shClose" aria-label="Close">${XICON}</button></div>
   <div class="sbody form">
     <div class="sec"><h4>Side</h4>${fpills('sides',[['long','Long'],['short','Short']])}</div>
