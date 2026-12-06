@@ -278,7 +278,7 @@ body:not(.nodetails) .chev svg{transform:rotate(180deg)}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-06.2 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-06.3 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -1305,7 +1305,11 @@ async function boot(){
   if(CFG.alerts)$('#btnAlerts').style.color='var(--accent)';updateBadge();
   const warm=await restoreSnap();
   if(warm)$('#statusText').textContent='Showing saved data · fetching new candles…';
-  try{await loadUniverse()}catch(e){if(warm){$('#banner').hidden=true;setLive(false,'Offline · showing saved data')}return}
+  // keep retrying instead of giving up, and show why it failed
+  for(let k=0;;k++){try{await loadUniverse();break}catch(e){const why=String((e&&(e.name==='AbortError'?'timed out':e.message))||'network error').slice(0,60);
+    if(warm){$('#banner').hidden=true;setLive(false,`Offline · showing saved data · can't reach Binance (${why}) · retrying`)}
+    await sleep(Math.min(60000,10000*(k+1)))}}
+  if(warm)setLive(true);
   setStatus(`Loading price history 0/${LIST.length}…`,0);
   await loadHistory();
   setStatus('Scanning signals…',1);
