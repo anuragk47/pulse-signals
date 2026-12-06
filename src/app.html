@@ -63,6 +63,11 @@ h1 .ttl{display:inline-flex;align-items:center;gap:10px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0}
 .stat span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
 .stat b{font-size:18px;font-family:var(--mono);font-weight:600}
+.stat small{display:block;font-size:11px;margin-top:1px}
+.statbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:13px}
+.seg{display:flex;gap:6px}.seg .pill{padding:5px 12px;font-family:var(--mono);font-size:12px}
+.statnote{grid-column:1/-1;font-size:12px;margin-top:-2px}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* cards */
 .grid{display:grid;grid-template-columns:1fr;gap:14px;padding-bottom:40px}
@@ -266,7 +271,7 @@ body:not(.nodetails) .chev svg{transform:rotate(180deg)}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-02.11 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-06.2 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -338,6 +343,7 @@ const SIGLIST=[
   ['oi','pos','Open interest surge','Open interest rises 4%+ in an hour while price moves 1%+ the same way: new money is behind the move. Long if price is up, short if down.','Open interest up 4%+ in an hour supports the way price is moving.']
 ];
 const SIG_W=4;
+let ALLON=false;   // true while scanning 30-day history: every trigger and parameter is recorded, filters are applied later
 const TRIG={};SIGLIST.forEach(([id,g,name,rule])=>TRIG[id]={name,g,rule});
 const TRIG_KEYS=SIGLIST.map(x=>x[0]);
 const tn=k=>(TRIG[k]||OLDTRIG[k]||{name:k}).name;
@@ -468,7 +474,7 @@ async function loadHistory(){
     const get=async(old,iv,ms,max)=>{const fresh=old&&old.length>0&&Date.now()-old[old.length-1].t<max*ms*0.8;
       const r=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=${iv}&limit=${max}`+(fresh?`&startTime=${old[old.length-1].t}`:'')));
       if(!fresh)return r;const m=new Map(old.map(x=>[x.t,x]));for(const x of r)m.set(x.t,x);return [...m.values()].sort((a,b)=>a.t-b.t).slice(-max)};
-    const [b5,b1,bd]=await Promise.all([get(c.bars,'5m',M5,320),get(c.h1,'1h',H1,500),get(c.d1,'1d',D1,400).catch(()=>c.d1||[])]);
+    const [b5,b1,bd]=await Promise.all([get(c.bars,'5m',M5,720),get(c.h1,'1h',H1,500),get(c.d1,'1d',D1,400).catch(()=>c.d1||[])]);
     c.bars=b5;c.h1=b1;c.d1=bd;c._X=null;if(c.bars.length)c.last=c.bars[c.bars.length-1].c;
     done++;setStatus(`Loading price history ${done}/${n}…`,done/n);
   });
@@ -502,7 +508,7 @@ function sma(a,n,j){if(j+1<n)return NaN;let s=0;for(let k=j-n+1;k<=j;k++)s+=a[k]
 function context(c,X,i,live){
   const b=c.bars;if(i<60)return [];
   const k=b[i],t=k.t+M5,p=k.c,out=[],ic=live?i-1:i;
-  const add=(id,tone,label,detail)=>{if(CFG.trig[id]!==false)out.push({id,g:PW[id].g,w:PW[id].w,tone,label,detail})};
+  const add=(id,tone,label,detail)=>{if(ALLON||CFG.trig[id]!==false)out.push({id,g:PW[id].g,w:PW[id].w,tone,label,detail})};
   const I=ind1(c),h=c.h1||[],j=closedBefore(h,H1,t);
   if(I&&j>=30){
     const r=I.rsi[j];if(r<=30)add('rsi',1,`RSI ${r.toFixed(0)}: oversold`,'1h RSI below 30. Selling is stretched.');else if(r>=70)add('rsi',-1,`RSI ${r.toFixed(0)}: overbought`,'1h RSI above 70. Buying is stretched.');
@@ -542,7 +548,7 @@ function evalBar(c,X,i,live){
   const b=c.bars,k=b[i],p=b[i-1],out=[],T=CFG.trig;if(i<110)return out;
   const atr=X.atr[i];if(!(atr>0))return out;
   const vr=X.vavg[i]>0?k.v/X.vavg[i]:0,t=k.t+M5,up=k.c>k.o,dn=k.c<k.o,vx=`${vr.toFixed(1)}x normal volume`;
-  const add=(key,dir,why)=>{if(T[key]&&!out.some(x=>x.key===key))out.push({key,dir,why})};
+  const add=(key,dir,why)=>{if((ALLON||T[key])&&!out.some(x=>x.key===key))out.push({key,dir,why})};
   // ---- 1h signals: fire in the hour after a 1h candle closes
   const I=ind1(c),h=c.h1||[],j=closedBefore(h,H1,t);
   if(I&&j>=60&&t-(h[j].t+H1)<H1){
@@ -567,7 +573,7 @@ function evalBar(c,X,i,live){
       else if(dn&&k.c<D.L&&p.c>=D.L)add('h52',-1,`Closed at ${P(c,k.c)}, below the 52-week low of ${P(c,D.L)}, on ${vx}.`)}
   }
   // ---- 5m price and volume
-  if(i>=289&&vr>=1.5&&!out.some(x=>x.key==='h52')){let H=-Infinity,L=Infinity;for(let q=i-288;q<i;q++){H=Math.max(H,b[q].h);L=Math.min(L,b[q].l)}
+  if(i>=289&&vr>=1.5&&(ALLON||!out.some(x=>x.key==='h52'))){let H=-Infinity,L=Infinity;for(let q=i-288;q<i;q++){H=Math.max(H,b[q].h);L=Math.min(L,b[q].l)}
     if(up&&k.c>H&&p.c<=H)add('range24',1,`Closed at ${P(c,k.c)}, above the 24-hour high of ${P(c,H)}, on ${vx}.`);
     else if(dn&&k.c<L&&p.c>=L)add('range24',-1,`Closed at ${P(c,k.c)}, below the 24-hour low of ${P(c,L)}, on ${vx}.`)}
   if(vr>=1.5&&I&&j>=60&&I.e50[j]>0){const v=I.e50[j];
@@ -689,8 +695,9 @@ function connect(){
 function onKline(d){
   const k=d.k,c=S[d.s||k.s];if(!c||!c.bars.length)return;
   const bar={t:+k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,tb:k.V!=null?+k.V:null};const b=c.bars,last=b[b.length-1];
-  if(bar.t===last.t)b[b.length-1]=bar;else if(bar.t>last.t){b.push(bar);if(b.length>400)b.splice(0,b.length-400)}else return;
+  if(bar.t===last.t)b[b.length-1]=bar;else if(bar.t>last.t){b.push(bar);if(b.length>800)b.splice(0,b.length-800)}else return;
   c.last=bar.c;
+  if(HOPEN.length)for(const s of HOPEN)if(s.sym===c.sym&&!s.done&&bar.t>=s.t)resolve(s,bar);
   for(const s of SIGNALS)if(s.sym===c.sym&&!s.done&&bar.t>=s.t){const was=s.status;resolve(s,bar);if(s.status!==was){persist();if(s.done&&!s.replay&&CFG.alerts){}}}
   if(k.x){
     const X=series(b);c._X=X;const i=b.length-1;
@@ -784,6 +791,139 @@ function renderBacktest(){
   }else if(!btRun)h+=`<div class="empty">No backtest yet. Pick coins and a period, then tap Run backtest.</div>`;
   $('#view').innerHTML=h;
 }
+
+
+/* ============================== 30-day history (cached in this browser) ============================== */
+// Scans each coin's last 30 days once with every trigger on, saves compact events in IndexedDB, then only adds
+// the days that finished since (days end at 12am India time). Filters are applied when stats are built, so
+// toggling filters never refetches. Event: [t,entry,longTrigMask,shortTrigMask,bullChipMask,bearChipMask,
+//   slL,codeL,RL,endL, slS,codeS,RS,endS]  code 0 open, 1 target, 2 stop, 3 expired.
+const IST=5.5*H1,HDAYS=30,HVER=2;
+const dayIdx=t=>Math.floor((t+IST)/D1), dayStart=d=>d*D1-IST;
+const BIT={};TRIG_KEYS.forEach((k,i)=>BIT[k]=1<<i);
+const EVORDER=['rsi','rsidiv','stack','st','adx','kelt','h52','range24','ma','cross','taker','fund','oi','vol','sqz','vwap'];
+const CODE=['open','tp','sl','exp'];
+const pop=x=>{let n=0;while(x){x&=x-1;n++}return n};
+let HC={key:'',cov:{},ev:{}},HIST=[],HOPEN=[],HSYNC=null,HSYNCDAY=-1,HLOAD=null;
+const hKey=()=>JSON.stringify({v:HVER,tp:CFG.tpR||2,vm:CFG.volMult,oi:CFG.oiPct});
+let lastHReq=0;
+async function hJSON(url){const now=Date.now(),w=Math.max(0,lastHReq+220-now);lastHReq=now+w;if(w)await sleep(w);return getJSON(url,3)}
+async function hRange(sym,iv,ms,start,end){let out=[],from=start;
+  while(from<end){const r=await hJSON(`${FAPI}/fapi/v1/klines?symbol=${sym}&interval=${iv}&startTime=${from}&endTime=${end}&limit=1000`);
+    if(!r||!r.length)break;const k=parseK(r);out=out.concat(k);from=k[k.length-1].t+ms;if(r.length<1000)break}
+  return out}
+function histScan(o,from,to){   // events for 5m candles closing in [from,to)
+  const b=o.bars,X=series(b),out=[],tpR=CFG.tpR||2;ALLON=true;
+  try{for(let i=110;i<b.length-1;i++){const k=b[i],t=k.t+M5;if(t<from)continue;if(t>=to)break;
+    const tr=evalBar(o,X,i,false);if(!tr.length)continue;
+    let lm=0,sm=0;for(const x of tr)x.dir>0?lm|=BIT[x.key]:sm|=BIT[x.key];
+    let cp=0,cn=0;for(const x of context(o,X,i,false))x.tone>0?cp|=BIT[x.id]:x.tone<0?cn|=BIT[x.id]:0;
+    const ev=[t,k.c,lm,sm,cp,cn,0,0,0,0,0,0,0,0],atr=X.atr[i];
+    let lo=Infinity,hi=-Infinity;for(let j=i-2;j<=i;j++){lo=Math.min(lo,b[j].l);hi=Math.max(hi,b[j].h)}
+    for(const dir of [1,-1]){if(!(dir>0?lm:sm))continue;
+      const struct=dir===1?k.c-lo+0.1*atr:hi-k.c+0.1*atr,slDist=clamp(Math.max(1.5*atr,struct),atr,3*atr);
+      const s={t,dir,entry:k.c,slDist,sl:k.c-dir*slDist,tp:k.c+dir*tpR*slDist,tpR,done:false,status:'open',R:null,endT:null};
+      for(let j=i+1;j<b.length;j++){resolve(s,b[j]);if(s.done)break}
+      const q=dir>0?6:10;ev[q]=slDist;ev[q+1]=CODE.indexOf(s.status);ev[q+2]=s.done?s.R:0;ev[q+3]=s.done?s.endT:0}
+    out.push(ev)}}finally{ALLON=false}
+  return out}
+function reResolve(evs,bars){   // finish events that were still open when saved
+  for(const ev of evs)for(const dir of [1,-1]){const q=dir>0?6:10;if(!ev[q]||ev[q+1])continue;
+    const s={t:ev[0],dir,entry:ev[1],slDist:ev[q],sl:ev[1]-dir*ev[q],tp:ev[1]+dir*(CFG.tpR||2)*ev[q],tpR:CFG.tpR||2,done:false,status:'open'};
+    for(const x of bars)if(x.t>=s.t){resolve(s,x);if(s.done)break}
+    if(s.done){ev[q+1]=CODE.indexOf(s.status);ev[q+2]=s.R;ev[q+3]=s.endT}}}
+// Server copy: a daily GitHub job scans Binance's public archive and publishes data/hist/ (UTC days).
+const HSRV='data/hist/';
+function decodeEv(x,start){const t=start+x[0]*M5,e=x[1],ev=[t,e,x[2],x[3],x[4],x[5],0,0,0,0,0,0,0,0];
+  for(const p of [6,10]){if(!x[p])continue;ev[p]=x[p]*e;ev[p+1]=x[p+1];ev[p+2]=x[p+2];ev[p+3]=x[p+1]?t+x[p+3]*M5:0}return ev}
+async function loadServerHist(){
+  try{const r=await fetch(HSRV+'index.json?t='+Math.floor(Date.now()/600000),{cache:'no-cache'});if(!r.ok)return false;const idx=await r.json();
+    if(!idx||idx.key!==hKey()||!idx.days||!idx.days.length)return false;
+    const days=idx.days.filter(d=>d.end>Date.now()-(HDAYS+1)*D1).sort((a,b)=>a.start-b.start);
+    const meta=(await IDB.get('hsmeta'))||{},got={};HLOAD={done:0,total:days.length};histProgress();
+    await pool(days,6,async d=>{let f=meta[d.date]===d.ver?await IDB.get('hs:'+d.date):null;
+      if(!f){const q=await fetch(HSRV+d.date+'.json?v='+d.ver);if(!q.ok)throw new Error('day '+d.date);f=await q.json();await IDB.set('hs:'+d.date,f)}
+      got[d.date]=f;HLOAD.done++;histProgress()});
+    const nm={};for(const d of days)if(got[d.date])nm[d.date]=d.ver;for(const k of Object.keys(meta))if(!nm[k])IDB.del('hs:'+k);IDB.set('hsmeta',nm);
+    const ev={},cov={};
+    for(const d of days){const f=got[d.date];if(!f)break;for(const sym in f.ev){const a=ev[sym]||(ev[sym]=[]);for(const x of f.ev[sym])a.push(decodeEv(x,f.start))}for(const sym of idx.syms||Object.keys(f.ev))cov[sym]=f.end}
+    HC={key:idx.key,cov,ev,server:idx.end};HLOAD=null;return true}
+  catch(e){HLOAD=null;return false}}
+async function loadHist(){
+  if(await loadServerHist()){deriveHist();return}
+  const meta=await IDB.get('h30meta');
+  if(!meta||meta.key!==hKey()){HC={key:hKey(),cov:{},ev:{}};return}
+  HC={key:meta.key,cov:meta.cov||{},ev:{}};
+  await Promise.all(Object.keys(HC.cov).map(async sym=>{const e=await IDB.get('h30:'+sym);if(e)HC.ev[sym]=e;else delete HC.cov[sym]}));
+  deriveHist()}
+function saveHistMeta(){IDB.set('h30meta',{key:HC.key,cov:HC.cov})}
+async function syncHist(){
+  if(HSYNC||!ready)return;const today=dayIdx(Date.now());HSYNCDAY=today;
+  if(HC.server||HC.key!==hKey()){const was=HC.server||0;if(await loadServerHist()){deriveHist();scheduleRender();if(HC.server!==was)lastKeys=''}}
+  if(HC.key!==hKey()){HC={key:hKey(),cov:{},ev:{}};HIST=[]}
+  const srv=!!HC.server,target=srv?HC.server:dayStart(today),keep=srv?target-HDAYS*D1:dayStart(today-HDAYS);
+  // with the server copy, only coins it doesn't have are scanned here (kept for this visit only)
+  const todo=LIST.filter(c=>srv?!HC.cov[c.sym]:(HC.cov[c.sym]||0)<target);
+  if(!todo.length){histProgress();return}
+  HSYNC={done:0,total:todo.length,full:todo.filter(c=>!HC.cov[c.sym]).length};histProgress();
+  let lastDerive=Date.now();
+  for(const c of todo){
+    while(btRun)await sleep(5000);
+    try{
+      const from=Math.max(HC.cov[c.sym]||0,keep),now=Date.now(),end=Math.floor(now/M5)*M5;
+      const o={sym:c.sym,base:c.base,rank:c.rank,tick:c.tick,mult:c.mult,d1:c.d1||[],oi:[],liq:[],funding:null};
+      o.bars=await hRange(c.sym,'5m',M5,from-2*D1,end);
+      o.h1=await hRange(c.sym,'1h',H1,from-27*D1,end);
+      try{const f=await hJSON(`${FAPI}/fapi/v1/fundingRate?symbol=${c.sym}&startTime=${from-2*D1}&limit=1000`);o.fh=(f||[]).map(x=>({t:+x.fundingTime,r:+x.fundingRate}))}catch(e){o.fh=[]}
+      try{let f2=Math.max(from-3*H1,now-29*D1);while(f2<end){const r=await hJSON(`${FAPI}/futures/data/openInterestHist?symbol=${c.sym}&period=15m&startTime=${f2}&endTime=${end}&limit=500`);if(!r||!r.length)break;
+        for(const x of r)o.oi.push({t:+x.timestamp,v:+x.sumOpenInterest});f2=+r[r.length-1].timestamp+15*60000;if(r.length<500)break}}catch(e){}
+      if(o.bars.length>400){
+        const old=(HC.ev[c.sym]||[]).filter(e=>e[0]>=keep&&e[0]<from);reResolve(old,o.bars);
+        HC.ev[c.sym]=old.concat(histScan(o,from,target));HC.cov[c.sym]=target;
+        if(!srv){await IDB.set('h30:'+c.sym,HC.ev[c.sym]);saveHistMeta()}}
+    }catch(e){}
+    HSYNC.done++;histProgress();await sleep(0);
+    if(Date.now()-lastDerive>20000){lastDerive=Date.now();deriveHist();scheduleRender()}
+  }
+  if(!srv){for(const sym of Object.keys(HC.cov))if(!S[sym]){delete HC.cov[sym];delete HC.ev[sym];IDB.del('h30:'+sym)}saveHistMeta()}
+  HSYNC=null;deriveHist();scheduleRender()}
+function histProgress(){if(view!=='log')renderStats()}
+function deriveHist(){
+  const EN=TRIG_KEYS.reduce((m,k)=>CFG.trig[k]!==false?m|BIT[k]:m,0),keep=dayStart(dayIdx(Date.now())-HDAYS),out=[];
+  const live={};for(const s of SIGNALS)if(!s.replay)(live[s.sym]=live[s.sym]||[]).push(s);
+  for(const sym of Object.keys(HC.ev)){const c=S[sym];if(!c)continue;const cov=HC.cov[sym]||0,last={1:null,'-1':null};
+    const cap=c.rank>50?CFG.maxLevSmall:CFG.maxLev,bars=c.bars.slice(0,-1);
+    for(const ev of HC.ev[sym]){const t=ev[0];if(t<keep||t>=cov)continue;
+      let lm=ev[2]&EN,sm=ev[3]&EN;if(EN&BIT.h52){if(lm&BIT.h52)lm&=~BIT.range24;if(sm&BIT.h52)sm&=~BIT.range24}
+      if(!lm&&!sm)continue;
+      const net=pop(lm)-pop(sm);let dir=net>0?1:net<0?-1:0;
+      if(!dir){const k=EVORDER.find(k=>(lm|sm)&BIT[k]);dir=lm&BIT[k]?1:-1}
+      const p=last[dir];if(p&&(Math.abs(t-p.t)<H1||!p.done||p.endT+M5>t))continue;
+      const q=dir>0?6:10,slDist=ev[q];if(!slDist)continue;
+      const tm=dir>0?lm:sm,trigs=EVORDER.filter(k=>tm&BIT[k]).map(k=>({key:k,dir,why:TRIG[k].rule}));
+      const ag=(dir>0?ev[4]:ev[5])&EN,an=(dir>0?ev[5]:ev[4])&EN,na=pop(ag),nn=pop(an);
+      const conf=clamp(Math.round(40+10*(trigs.length-1)+clamp(SIG_W*(na-nn),-35,40)),5,95);
+      const parts=[];for(const k of TRIG_KEYS){if(ag&BIT[k])parts.push(['b',`${TRIG[k].name} (+${SIG_W})`]);}for(const k of TRIG_KEYS){if(an&BIT[k])parts.push(['s',`${TRIG[k].name} (-${SIG_W})`])}
+      if(!parts.length)parts.push(['n','No parameters agree or disagree']);
+      const entry=ev[1],tpR=CFG.tpR||2,slPct=slDist/entry,code=ev[q+1];
+      const s={id:'h'+sym+'-'+t,sym,dir,t,entry,sl:entry-dir*slDist,curSL:entry-dir*slDist,tp:entry+dir*tpR*slDist,tpR,tp1:0,tp2:0,slDist,slPct,
+        lev:clamp(Math.floor((CFG.marginLoss/100)/slPct),1,cap),conf,parts,agree:na,against:nn,trigs,ctx:{chips:[]},replay:true,hist:true,
+        status:CODE[code],R:code?ev[q+2]:null,done:!!code,t1:false,endT:code?ev[q+3]:null};
+      s.tp1=s.tp2=s.tp;
+      if(!s.done)for(const x of bars)if(x.t>=s.t){resolve(s,x);if(s.done)break}
+      const lv=(live[sym]||[]).find(x=>x.dir===dir&&Math.abs(x.t-t)<=M5);
+      last[dir]=lv||s;out.push(lv||s)}}
+  HIST=out;HOPEN=out.filter(s=>!s.done&&s.hist)}
+// Trades for stats: cached history before each coin's covered day, this session's signals after it.
+function statTrades(days){const st=Date.now()-days*D1;
+  return HIST.filter(s=>s.t>=st).concat(SIGNALS.filter(s=>s.t>=st&&s.t>=(HC.cov[s.sym]||0)))}
+const PERIODS=[[1,'24h'],[7,'7d'],[30,'30d']];
+const perLbl=d=>(PERIODS.find(x=>x[0]===d)||[0,d+'d'])[1];
+function histNote(){const n=LIST.length,have=LIST.filter(c=>HC.cov[c.sym]).length;
+  if(HLOAD)return `Loading 30-day history: ${HLOAD.done} of ${HLOAD.total} days.`;
+  if(HSYNC&&HC.server)return '';
+  if(HSYNC)return HSYNC.full?`Building 30-day history: ${HSYNC.done} of ${HSYNC.total} coins. Stats fill in as it goes.`:`Adding yesterday's trades: ${HSYNC.done} of ${HSYNC.total} coins.`;
+  if(n&&have<n)return `30-day history covers ${have} of ${n} coins.`;return ''}
 
 /* ============================== UI ============================== */
 function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(p!=null&&!booted){bn.hidden=false;bn.className='banner';bn.innerHTML=`<b>Getting live data ready</b><span class="mut">${esc(t)}</span><div class="progress"><i style="width:${Math.round(p*100)}%"></i></div>`}}
@@ -915,10 +1055,11 @@ function renderSubbar(){const el=$('#subbar');document.body.classList.toggle('no
   if(view!=='signals'){el.hidden=true;return}
   const n=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length,all=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)}).length;
   el.innerHTML=`<button class="pill" data-zone="1" aria-pressed="${!!CFG.zoneOnly}">In entry range (${n}) <span class="ck">✓</span></button><button class="pill" data-zone="0" aria-pressed="${!CFG.zoneOnly}">All open (${all}) <span class="ck">✓</span></button>`}
+function periodPills(){const d=CFG.statDays||30;return PERIODS.map(([v,l])=>`<button class="pill" data-period="${v}" aria-pressed="${d===v}">${l} <span class="ck">✓</span></button>`).join('')}
 function renderStats(){
-  const F=SIGNALS.filter(passF),closed=F.filter(s=>s.done),open=F.filter(s=>!s.done),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length;
-  const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN;
-  $('#stats').innerHTML=`<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>In entry range</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b></div><div class="stat"><span>Avg return</span><b class="${avgR>=0?'up':'down'}">${fP(avgR)}</b></div>`;
+  const d=CFG.statDays||30,F=statTrades(d).filter(passF),closed=F.filter(s=>s.done),open=SIGNALS.filter(s=>!s.done&&passF(s)),inZone=LIST.filter(c=>{const s=openSig(c.sym);return s&&passF(s)&&zoneState(c,s)===0}).length;
+  const wins=closed.filter(s=>s.R>0).length,avgR=closed.length?closed.reduce((a,s)=>a+retP(s),0)/closed.length:NaN,note=histNote();
+  $('#stats').innerHTML=`<div class="statbar"><span class="mut">Results over</span><div class="seg">${periodPills()}</div></div>${note?`<div class="statnote mut">${esc(note)}</div>`:''}<div class="stat"><span>Open trades</span><b>${open.length}</b></div><div class="stat"><span>In entry range</span><b class="up">${inZone}</b></div><div class="stat"><span>Win rate · ${perLbl(d)}</span><b>${closed.length?Math.round(100*wins/closed.length)+'%':'–'}</b><small class="mut">${closed.length} closed</small></div><div class="stat"><span>Avg return · ${perLbl(d)}</span><b class="${avgR>=0?'up':'down'}">${fP(avgR)}</b><small class="mut">per trade</small></div>`;
 }
 function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,tot=cl.reduce((a,s)=>a+s.R,0)*CFG.riskPct,avgP=cl.length?cl.reduce((a,s)=>a+retP(s),0)/cl.length:NaN,dt=cl.reduce((a,s)=>a+((s.endT||s.t)+M5-s.t),0);
   return {n:arr.length,closed:cl.length,open:arr.length-cl.length,win:cl.length?w/cl.length:NaN,avg:avgP,tot,dur:cl.length?dt/cl.length:NaN,
@@ -926,12 +1067,13 @@ function perf(arr){const cl=arr.filter(s=>s.done),w=cl.filter(s=>s.R>0).length,t
 const fR=x=>fP(x), fW=x=>isNaN(x)?'–':Math.round(x*100)+'%';
 function renderLog(){
   const mc=CFG.logConf||0,src=CFG.logSrc||'all';
-  const base=SIGNALS.filter(s=>s.done&&passF(s)&&(src==='all'||(src==='live'?!s.replay:s.replay)));
+  const pd=CFG.statDays||30,base=statTrades(pd).filter(s=>s.done&&passF(s)&&(src==='all'||(src==='live'?!s.replay:s.replay)));
   const xs=base.filter(s=>s.conf>=mc).sort((a,b)=>(b.endT||b.t)-(a.endT||a.t));const P1=perf(xs);
   const bands=[[0,50,'Below 50'],[50,60,'50 – 59'],[60,70,'60 – 69'],[70,80,'70 – 79'],[80,101,'80+']];
   const pills=(key,opts,cur)=>opts.map(([v,l])=>`<button class="pill" data-${key}="${v}" aria-pressed="${String(cur)===String(v)}">${l} <span class="ck">✓</span></button>`).join('');
-  $('#view').innerHTML=`<div class="sec"><h4>Minimum confidence</h4><div class="subbar">${pills('logconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],mc)}</div>
-  <h4>Show</h4><div class="subbar">${pills('logsrc',[['all','All'],['live','Live only'],['replay','Before page opened']],src)}</div>
+  const note=histNote(),rows=xs.slice(0,200);
+  $('#view').innerHTML=`<div class="sec"><h4>Period</h4><div class="subbar">${periodPills()}</div>${note?`<p class="note" style="margin:-4px 0 10px">${esc(note)}</p>`:''}<h4>Minimum confidence</h4><div class="subbar">${pills('logconf',[[0,'All'],[50,'50+'],[60,'60+'],[70,'70+'],[80,'80+']],mc)}</div>
+  <h4>Show</h4><div class="subbar">${pills('logsrc',[['all','All'],['live','Live only'],['replay','Replayed']],src)}</div>
   <p class="note">Each trade's result is the % gained or lost on the margin you put in, at the suggested leverage. <b>Total</b> is the change to your whole account if you risk ${CFG.riskPct}% of it on every trade.</p></div>
   <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
     <div class="stat"><span>Closed trades</span><b>${P1.n}</b><small class="mut" style="display:block;font-size:12px">open ones are under Trades</small></div>
@@ -942,8 +1084,9 @@ function renderLog(){
   </div>
   <div class="sec" style="margin-bottom:14px"><h4>Results by confidence</h4><div class="tablewrap"><table class="hist"><thead><tr><th>Confidence</th><th>Closed</th><th>Win rate</th><th>Avg on margin</th><th>Account change</th></tr></thead><tbody>${bands.map(([a,b,l])=>{const q=perf(base.filter(s=>s.conf>=a&&s.conf<b));return `<tr><td>${l}</td><td class="num">${q.closed}</td><td class="num">${fW(q.win)}</td><td class="num ${q.avg>0?'up':q.avg<0?'down':''}">${fR(q.avg)}</td><td class="num ${q.tot>0?'up':q.tot<0?'down':''}">${q.closed?fR(q.tot):'–'}</td></tr>`}).join('')}</tbody></table></div>
   <p class="note" style="margin-top:8px">Rows with fewer than about 20 trades are mostly luck. Give it a few days before drawing conclusions.</p></div>
-  <p class="note" style="margin:0 0 10px">Results assume you close the whole position at the target or the stop, and close anything left after 24 hours. Fees are not included. Live trades are kept in this browser for 30 days; "before page opened" trades are signals from the last 24 hours, found by replaying recent candles when the page opens, and are rebuilt each time the page opens.</p>
-  ${xs.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${xs.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(before page opened)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>tn(t.key)).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
+  <p class="note" style="margin:0 0 10px">Results assume you close the whole position at the target or the stop, and close anything left after 24 hours. Fees are not included. "Replayed" trades are what the rules would have done on past candles. A daily server job replays the last 30 days from Binance's public data archive and this page downloads the result (Binance publishes each day's archive around 6 pm India time the next day). Anything newer is replayed in the page from live candles. Filters apply instantly without downloading again. Funding for the current month is estimated from the premium index until Binance publishes the month's funding file.</p>
+  ${xs.length>200?`<h4 style="margin:0 0 6px">Latest 200 of ${xs.length} trades</h4>`:''}
+  ${rows.length?`<div class="tablewrap"><table class="hist"><thead><tr><th>Closed</th><th>Coin</th><th>Side</th><th>Result</th><th>Time open</th><th>Status</th><th>Signal</th><th>Confidence</th><th>Entry</th><th>Leverage</th></tr></thead><tbody>${rows.map(s=>{const c=S[s.sym];return `<tr data-open="${esc(s.sym)}" data-sig="${esc(s.id)}" style="cursor:pointer"><td>${esc(new Date((s.endT||s.t)+M5).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}${s.replay?' <span class="mut">(replayed)</span>':''}</td><td>${esc(c?c.base:s.sym)}</td><td class="${s.dir>0?'up':'down'}">${s.dir>0?'Long':'Short'}</td><td class="num ${s.R>0?'up':s.R<0?'down':''}">${fP(retP(s))}</td><td class="num">${openFor(s)}</td><td>${STATUS[s.status][0]}</td><td>${esc(s.trigs.map(t=>tn(t.key)).join(' + '))}</td><td class="num">${s.conf}</td><td class="num">${c?P(c,s.entry):s.entry}</td><td class="num">${s.lev}x</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty">No closed trades at this confidence level yet.</div>'}`;
   lastKeys='';
 }
 function renderAbout(){
@@ -970,7 +1113,7 @@ const TFMS={'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5
 function openSheet(sym,sigId){
   const c=S[sym];if(!c)return;sheetSym=sym;
   const sigs=SIGNALS.filter(s=>s.sym===sym).sort((a,b)=>b.t-a.t);
-  sheetSig=sigId?SIGNALS.find(s=>s.id===sigId):activeSig(sym);
+  sheetSig=sigId?(SIGNALS.find(s=>s.id===sigId)||HIST.find(s=>s.id===sigId)):activeSig(sym);
   const s=sheetSig;
   const groups={};Object.keys(GROUPS).forEach(g=>groups[g]=[]);c.chips.forEach(x=>(groups[x.g]||(groups[x.g]=[])).push(x));
   let plan='';
@@ -1073,13 +1216,13 @@ function openSettings(){
 }
 function rescan(){const keep=SIGNALS.filter(s=>!s.replay);SIGNALS=[];for(const c of LIST){try{replayCoin(c)}catch(e){}}
   for(const s of keep){SIGNALS=SIGNALS.filter(r=>!(r.replay&&r.sym===s.sym&&r.t===s.t));SIGNALS.push(s)}
-  for(const c of LIST){try{computeChips(c)}catch(e){}}saveSnap()}
+  for(const c of LIST){try{computeChips(c)}catch(e){}}deriveHist();saveSnap()}
 function saveSettings(){
   const n=(id,d)=>{const v=parseFloat($(id).value);return isNaN(v)?d:v};
   Object.assign(CFG,FD);CFG.account=n('#fAcc',1000);CFG.riskPct=n('#fRisk',1);CFG.maxLev=n('#fLev',10);CFG.maxLevSmall=n('#fLevS',5);CFG.marginLoss=n('#fML',20);CFG.tpR=n('#fTP',2);
   CFG.volMult=n('#fVol',3);CFG.oiPct=n('#fOI',4);
   const before=JSON.stringify(CFG.trig);document.querySelectorAll('[data-trig]').forEach(x=>CFG.trig[x.dataset.trig]=x.checked);
-  saveCfg();updateBadge();closeSheet();if(booted&&JSON.stringify(CFG.trig)!==before)rescan();lastKeys='';scheduleRender();toast('Filters applied');
+  saveCfg();updateBadge();closeSheet();if(booted&&JSON.stringify(CFG.trig)!==before)rescan();else deriveHist();if(booted&&HC.key!==hKey())syncHist();lastKeys='';scheduleRender();toast('Filters applied');
 }
 function openAlerts(){
   sheetSym=null;
@@ -1112,6 +1255,7 @@ document.addEventListener('click',e=>{
   if(t.id==='btRun'){runBacktest();return}
   if(t.id==='btCancel'){if(btRun)btRun.cancel=true;return}
   if(t.dataset.logconf!=null){CFG.logConf=+t.dataset.logconf;saveCfg();render();return}
+  if(t.dataset.period){CFG.statDays=+t.dataset.period;saveCfg();render();return}
   if(t.dataset.logsrc){CFG.logSrc=t.dataset.logsrc;saveCfg();render();return}
   if(t.dataset.zone){CFG.zoneOnly=t.dataset.zone==='1';saveCfg();lastKeys='';render();return}
   if(t.dataset.watch){e.stopPropagation();const s=t.dataset.watch;WATCH.has(s)?WATCH.delete(s):WATCH.add(s);LS.set('ps.watch',[...WATCH]);t.setAttribute('aria-pressed',WATCH.has(s));if(view==='watch'){lastKeys='';render()}return}
@@ -1137,7 +1281,8 @@ window.addEventListener('resize',()=>{lastKeys='';scheduleRender()});
 /* ============================== boot ============================== */
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('pulse',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
   async get(k){try{const db=await this.open();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)})}catch(e){return null}},
-  async set(k,v){try{const db=await this.open();db.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch(e){}}};
+  async set(k,v){try{const db=await this.open();await new Promise(res=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=tx.onerror=tx.onabort=()=>res()})}catch(e){}},
+  async del(k){try{const db=await this.open();db.transaction('kv','readwrite').objectStore('kv').delete(k)}catch(e){}}};
 function saveSnap(){if(!booted||!LIST.length||!ready)return;try{IDB.set('snap',JSON.stringify({at:Date.now(),meta:META,list:LIST,replay:SIGNALS.filter(s=>s.replay)},(k,v)=>k&&k[0]==='_'?undefined:v))}catch(e){}}
 let ready=false;
 async function restoreSnap(){
@@ -1147,7 +1292,7 @@ async function restoreSnap(){
     const saved=LS.get('ps.signals',[]).filter(s=>Date.now()-s.t<30*D1&&S[s.sym]&&(s.done||s.tp!=null));
     SIGNALS=(o.replay||[]).filter(r=>!saved.some(s=>s.sym===r.sym&&s.t===r.t)).concat(saved);
     for(const c of LIST){try{computeChips(c)}catch(e){}}
-    booted=true;$('#banner').hidden=true;render();return true}catch(e){return false}}
+    booted=true;$('#banner').hidden=true;await loadHist();render();return true}catch(e){return false}}
 async function boot(){
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
   if(CFG.alerts)$('#btnAlerts').style.color='var(--accent)';updateBadge();
@@ -1163,6 +1308,7 @@ async function boot(){
   SIGNALS=[];for(const c of LIST)replayCoin(c);
   for(const s of saved){SIGNALS=SIGNALS.filter(r=>!(r.replay&&r.sym===s.sym&&r.t===s.t));SIGNALS.push(s);if(!s.done){const b=S[s.sym].bars;for(const x of b)if(x.t>=s.t&&x!==b[b.length-1])resolve(s,x)}}
   for(const c of LIST)computeChips(c);
+  if(!HC.key)await loadHist();else deriveHist();
   booted=true;ready=true;$('#banner').hidden=true;
   connect();render();saveSnap();
   setInterval(saveSnap,5*60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSnap()});
@@ -1170,6 +1316,8 @@ async function boot(){
   setInterval(refreshDerivs,5*60000);
   setInterval(loadFng,30*60000);
   setInterval(()=>scheduleRender(),15000);
+  setTimeout(syncHist,3000);setInterval(()=>{if(dayIdx(Date.now())!==HSYNCDAY)syncHist()},5*60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&dayIdx(Date.now())!==HSYNCDAY)syncHist()});
 }
 boot();
 </script>
