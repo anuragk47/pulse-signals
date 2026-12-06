@@ -1,0 +1,12 @@
+name: probe
+on:
+  push:
+    branches: [claude/project-thread-u0icxp]
+    paths: ['.github/workflows/probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for h in fapi.binance.com fapi1.binance.com fapi2.binance.com fapi3.binance.com www.binance.com fstream.binance.com fstream1.binance.com fstream2.binance.com fstream3.binance.com binance.me fapi.binance.me fapi-gcp.binance.com; do echo "$h -> $(dig +short $h | tail -1)"; done
+          for u in https://fapi1.binance.com/fapi/v1/ping https://fapi2.binance.com/fapi/v1/ping https://fapi3.binance.com/fapi/v1/ping https://www.binance.com/fapi/v1/ping "https://www.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=5m&limit=2"; do echo "== $u"; curl -s -m 15 -D - -o /tmp/b -H 'Origin: https://anuragk47.github.io' "$u" | grep -i -E '^HTTP|access-control-allow-origin'; head -c 150 /tmp/b; echo; done
