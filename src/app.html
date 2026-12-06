@@ -271,7 +271,7 @@ body:not(.nodetails) .chev svg{transform:rotate(180deg)}
   <div class="search"><input type="search" id="q" placeholder="Search coin" aria-label="Search coin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 13px;color:var(--fg);font:15px var(--sans);width:100%"></div>
   <div class="subbar" id="subbar" hidden></div>
   <div id="view"></div>
-  <p class="disc">Version 2026-12-06.2 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
+  <p class="disc">Version 2026-12-06.4 · Rule-based signals for research and testing. Not financial advice. Leveraged trading can lose more than you expect.</p>
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -285,7 +285,12 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const FAPI='https://fapi.binance.com';
+// Some networks (e.g. some Indian mobile carriers) block fapi.binance.com; www.binance.com serves the same
+// futures API with CORS, so fall back to it.
+const HOSTS=['https://fapi.binance.com','https://www.binance.com'];
+let FAPI=(()=>{try{const h=JSON.parse(localStorage.getItem('ps.host'));return HOSTS.includes(h)?h:HOSTS[0]}catch(e){return HOSTS[0]}})();
+async function pickHost(){for(const h of [FAPI,...HOSTS.filter(x=>x!==FAPI)]){try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),6000);
+  const r=await fetch(h+'/fapi/v1/ping',{signal:ctl.signal});clearTimeout(to);if(r.ok){FAPI=h;try{localStorage.setItem('ps.host',JSON.stringify(h))}catch(e){}return h}}catch(e){}}return null}
 const WSBASE='wss://fstream.binance.com';
 const CG_URL='https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h,7d';
 const M5=300000, H1=3600000, D1=86400000;
@@ -442,6 +447,7 @@ function excluded(c){const s=(c.symbol||'').toUpperCase();if(STABLE.has(s))retur
 async function loadUniverse(){
   setStatus('Loading Binance Futures markets…');
   let info,tk;
+  await pickHost();
   try{[info,tk]=await Promise.all([getJSON(FAPI+'/fapi/v1/exchangeInfo'),getJSON(FAPI+'/fapi/v1/ticker/24hr')])}
   catch(e){fatal('Could not reach Binance Futures','The dashboard reads free public data from fapi.binance.com. It may be blocked by your network, your region or a content blocker. Check that https://fapi.binance.com/fapi/v1/ping opens in this browser. ('+e.message+')');throw e}
   const perps={};
@@ -682,9 +688,9 @@ function connect(){
   try{ws=new WebSocket(url)}catch(e){setLive(false,'Live feed failed to open');return}
   const me=ws;let backoff=LS.get('ps.backoff',1000);
   ws.onopen=()=>{wsAlive=true;setLive(true);LS.set('ps.backoff',1000);if(booted)backfill()};
-  ws.onclose=()=>{if(me!==ws)return;wsAlive=false;setLive(false,'Live feed dropped. Reconnecting…');setTimeout(connect,Math.min(30000,backoff));LS.set('ps.backoff',Math.min(30000,backoff*2))};
+  ws.onclose=()=>{if(me!==ws)return;wsAlive=false;if(!POLL)setLive(false,'Live feed dropped. Reconnecting…');setTimeout(connect,Math.min(30000,backoff));LS.set('ps.backoff',Math.min(30000,backoff*2))};
   ws.onerror=()=>{};
-  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}const st=m.stream||'',d=m.data;if(!d)return;
+  ws.onmessage=ev=>{wsMsgAt=Date.now();let m;try{m=JSON.parse(ev.data)}catch(e){return}const st=m.stream||'',d=m.data;if(!d)return;
     if(st.endsWith('@kline_5m'))onKline(d);
     else if(st==='!markPrice@arr')for(const x of d){const c=S[x.s];if(c){c.mark=+x.p;c.funding=+x.r;c.nextFunding=+x.T}}
     else if(st==='!miniTicker@arr')for(const x of d){const c=S[x.s];if(c){c.last=+x.c;c.chg24=(+x.c/ +x.o-1)*100;c.qv24=+x.q}}
@@ -692,6 +698,18 @@ function connect(){
     scheduleRender(true);
   };
 }
+// When the live feed (websocket) can't be reached, poll the REST API instead.
+let POLL=null,wsMsgAt=0,pollN=0;
+function watchFeed(){if(Date.now()-wsMsgAt>25000){if(!POLL){POLL=setInterval(pollTick,20000);pollTick()}}else if(POLL){clearInterval(POLL);POLL=null}}
+async function pollTick(){if(Date.now()-wsMsgAt<25000){clearInterval(POLL);POLL=null;return}
+  const feed=(c,b,x)=>onKline({s:c.sym,k:{t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,V:b.tb,x}});let ok=0;
+  await pool(LIST,6,async c=>{const r=parseK(await getJSON(`${FAPI}/fapi/v1/klines?symbol=${c.sym}&interval=5m&limit=2`,1));if(r.length<2)return;ok++;
+    if(!c._pc||c._pc<r[0].t){feed(c,r[0],true);c._pc=r[0].t}feed(c,r[1],false)});
+  if(pollN++%3===0){try{const [pi,tk]=await Promise.all([getJSON(FAPI+'/fapi/v1/premiumIndex',1),getJSON(FAPI+'/fapi/v1/ticker/24hr',1)]);
+    for(const x of pi){const c=S[x.symbol];if(c){c.funding=+x.lastFundingRate;c.mark=+x.markPrice;c.nextFunding=+x.nextFundingTime}}
+    for(const x of tk){const c=S[x.symbol];if(c){c.chg24=+x.priceChangePercent;c.qv24=+x.quoteVolume}}}catch(e){}}
+  setLive(ok>0,ok?'':'Offline · reconnecting…');if(ok)lastPoll=Date.now();scheduleRender(true)}
+let lastPoll=0;
 function onKline(d){
   const k=d.k,c=S[d.s||k.s];if(!c||!c.bars.length)return;
   const bar={t:+k.t,o:+k.o,h:+k.h,l:+k.l,c:+k.c,v:+k.v,tb:k.V!=null?+k.V:null};const b=c.bars,last=b[b.length-1];
@@ -930,7 +948,7 @@ function setStatus(t,p){$('#statusText').textContent=t;const bn=$('#banner');if(
 function fatal(title,msg){const bn=$('#banner');bn.hidden=false;bn.className='banner err';bn.innerHTML=`<b>${esc(title)}</b>${esc(msg)}`;$('#dot').className='dot err';$('#statusText').textContent=title}
 function setLive(ok,msg){$('#dot').className='dot '+(ok?'live':'err');if(!ok&&msg)$('#statusText').textContent=msg}
 function statusTick(){if(!booted)return;const nxt=M5-(Date.now()%M5);const m=Math.floor(nxt/60000),s=Math.floor(nxt%60000/1000);
-  $('#statusText').textContent=wsAlive?(ready?'':'Fetching new candles…'):'Offline · reconnecting…'}
+  $('#statusText').textContent=wsAlive&&Date.now()-wsMsgAt<25000?(ready?'':'Fetching new candles…'):POLL&&Date.now()-lastPoll<60000?'Live · updating every 20s':'Offline · reconnecting…'}
 let toastT;
 function toast(msg,onClick){const t=$('#toast');t.textContent=msg;t.hidden=false;t.onclick=()=>{t.hidden=true;onClick&&onClick()};clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,8000)}
 function flashCard(sym){const el=document.querySelector(`.card[data-sym="${sym}"]`);if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
@@ -1298,7 +1316,11 @@ async function boot(){
   if(CFG.alerts)$('#btnAlerts').style.color='var(--accent)';updateBadge();
   const warm=await restoreSnap();
   if(warm)$('#statusText').textContent='Showing saved data · fetching new candles…';
-  try{await loadUniverse()}catch(e){if(warm){$('#banner').hidden=true;setLive(false,'Offline · showing saved data')}return}
+  // keep retrying instead of giving up, and show why it failed
+  for(let k=0;;k++){try{await loadUniverse();break}catch(e){const why=String((e&&(e.name==='AbortError'?'timed out':e.message))||'network error').slice(0,60);
+    if(warm){$('#banner').hidden=true;setLive(false,`Offline · showing saved data · can't reach Binance (${why}) · retrying`)}
+    await sleep(Math.min(60000,10000*(k+1)))}}
+  if(warm)setLive(true);
   setStatus(`Loading price history 0/${LIST.length}…`,0);
   await loadHistory();
   setStatus('Scanning signals…',1);
@@ -1310,7 +1332,7 @@ async function boot(){
   for(const c of LIST)computeChips(c);
   if(!HC.key)await loadHist();else deriveHist();
   booted=true;ready=true;$('#banner').hidden=true;
-  connect();render();saveSnap();
+  connect();render();saveSnap();setInterval(watchFeed,10000);
   setInterval(saveSnap,5*60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSnap()});
   setInterval(statusTick,1000);
   setInterval(refreshDerivs,5*60000);
