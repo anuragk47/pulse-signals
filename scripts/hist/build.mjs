@@ -161,9 +161,13 @@ async function main() {
   const all = (await listSymbols()).filter(s => /USDT$/.test(s) && !/_\d+$/.test(s));
   const base = s => s.replace(/USDT$/, ''), clean = b => b.replace(/^1000000|^1000|^1M/, '');
   const cand = all.filter(s => !E.STABLE.has(base(s)) && !E.STABLE.has(clean(base(s))));
+  // stock, index and commodity perps (NVDAUSDT, XAUUSDT...) aren't in the page's list: keep bases CoinGecko knows
+  let known = null;
+  try { const ids = new Set(); for (let pg = 1; pg <= 4; pg++) { const r = await fetch(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=${pg}`); if (!r.ok) throw new Error('CoinGecko ' + r.status); for (const c of await r.json()) ids.add(String(c.symbol).toUpperCase()); await new Promise(r => setTimeout(r, 2500)) } if (ids.size > 500) known = ids } catch (e) { log('CoinGecko unavailable, keeping all symbols:', e.message) }
+  const isCoin = s => !known || known.has(base(s)) || known.has(clean(base(s)));
   const vol = {};
   await pool(cand, CONC, async s => { const r = await csv(`daily/klines/${s}/1d/${s}-1d-${ymd(latest)}.zip`); if (r && r[0]) vol[s] = +r[0][7] });
-  const syms = Object.keys(vol).sort((a, b) => vol[b] - vol[a]).slice(0, TOPN);
+  const syms = Object.keys(vol).filter(isCoin).sort((a, b) => vol[b] - vol[a]).slice(0, known ? TOPN : TOPN + 40);
   log('universe', syms.length, 'symbols, e.g.', syms.slice(0, 8).join(' '));
 
   const prevDay = first - D1, prevFile = path.join(OUT, ymd(prevDay) + '.json');
