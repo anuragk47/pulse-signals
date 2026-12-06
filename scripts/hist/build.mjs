@@ -1,4 +1,5 @@
 // Daily server job: scans the last 30 UTC days of Binance USDT-M futures with the page's own signal code
+// (Triggers on push to the dev branch for testing; on main it runs on the schedule.)
 // and writes compact per-day event files to data/hist/ for the page to download.
 // Data comes from Binance's public archive (data.binance.vision), which is reachable from GitHub runners
 // (the live API returns 451 to US IPs). Run: node scripts/hist/build.mjs
