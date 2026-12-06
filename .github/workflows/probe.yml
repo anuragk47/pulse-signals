@@ -8,5 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for h in fapi.binance.com fapi1.binance.com fapi2.binance.com fapi3.binance.com www.binance.com fstream.binance.com fstream1.binance.com fstream2.binance.com fstream3.binance.com binance.me fapi.binance.me fapi-gcp.binance.com; do echo "$h -> $(dig +short $h | tail -1)"; done
-          for u in https://fapi1.binance.com/fapi/v1/ping https://fapi2.binance.com/fapi/v1/ping https://fapi3.binance.com/fapi/v1/ping https://www.binance.com/fapi/v1/ping "https://www.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=5m&limit=2"; do echo "== $u"; curl -s -m 15 -D - -o /tmp/b -H 'Origin: https://anuragk47.github.io' "$u" | grep -i -E '^HTTP|access-control-allow-origin'; head -c 150 /tmp/b; echo; done
+          for h in fstream.binance.com fstream1.binance.com fstream2.binance.com fstream3.binance.com fstream-mm.binance.com; do echo "$h -> $(dig +short $h | tail -1)"; done
+          for p in "fapi/v1/exchangeInfo" "fapi/v1/ticker/24hr" "fapi/v1/premiumIndex?symbol=BTCUSDT" "futures/data/openInterestHist?symbol=BTCUSDT&period=5m&limit=2" "fapi/v1/fundingRate?symbol=BTCUSDT&limit=2" "fapi/v1/depth?symbol=BTCUSDT&limit=5"; do echo "== $p $(curl -s -m 20 -o /tmp/b -w '%{http_code} %{size_download}' -H 'Origin: https://anuragk47.github.io' "https://www.binance.com/$p") $(head -c 100 /tmp/b)"; done
+          npm i ws >/dev/null 2>&1; node -e "
+          const W=require('ws');for(const h of ['fstream.binance.com','fstream1.binance.com','fstream2.binance.com','fstream3.binance.com']){const w=new W('wss://'+h+'/stream?streams=btcusdt@kline_5m');let n=0;w.on('message',()=>{if(!n++){console.log(h,'WS OK');w.close()}});w.on('error',e=>console.log(h,'WS ERR',e.message));w.on('unexpected-response',(q,r)=>console.log(h,'WS HTTP',r.statusCode))}
+          setTimeout(()=>process.exit(0),12000)"
