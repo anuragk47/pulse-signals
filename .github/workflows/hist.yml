@@ -1,0 +1,42 @@
+name: 30-day history
+# Scans Binance's public archive with the page's signal code and commits data/hist/*.json.
+# Binance publishes each UTC day's files around 12:00-13:30 UTC the next day, so this checks every 2 hours
+# and does nothing when there is no new day.
+on:
+  schedule:
+    - cron: '20 */2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-u0icxp]
+    paths: ['scripts/hist/**', '.github/workflows/hist.yml']
+permissions:
+  contents: write
+concurrency:
+  group: hist
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: .cache/binance
+          key: binance-${{ github.run_id }}
+          restore-keys: binance-
+      - name: Scan archive
+        run: node scripts/hist/build.mjs
+      - name: Prune cache
+        run: find .cache/binance -type f -mtime +45 -delete || true
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/hist
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "30-day history: $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase -q && git push && exit 0; sleep 5; done; exit 1
